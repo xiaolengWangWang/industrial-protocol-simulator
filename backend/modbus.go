@@ -373,7 +373,9 @@ func (server *modbusServer) modbusPoint(area string, address uint16) (*Point, fl
 }
 
 func parseModbusPointAddress(value string) (string, uint16, float64, bool) {
+	logical := ""
 	if slash := strings.LastIndex(value, "/"); slash >= 0 {
+		logical = strings.TrimSpace(value[:slash])
 		value = value[slash+1:]
 	}
 	fields := strings.Fields(strings.ReplaceAll(strings.TrimSpace(value), "×", " ×"))
@@ -405,6 +407,21 @@ func parseModbusPointAddress(value string) (string, uint16, float64, bool) {
 		}
 		factor, err = strconv.ParseFloat(strings.TrimSpace(number), 64)
 		if err != nil || factor <= 0 || math.IsInf(factor, 0) || math.IsNaN(factor) {
+			return "", 0, 0, false
+		}
+	}
+	if logical != "" {
+		logicalAddress, logicalErr := strconv.ParseUint(logical, 10, 32)
+		base := uint64(1)
+		switch area {
+		case "DI":
+			base = 10001
+		case "IR":
+			base = 30001
+		case "HR":
+			base = 40001
+		}
+		if logicalErr != nil || logicalAddress != base+parsedAddress {
 			return "", 0, 0, false
 		}
 	}

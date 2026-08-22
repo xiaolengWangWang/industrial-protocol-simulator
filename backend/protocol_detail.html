@@ -1296,6 +1296,7 @@
             <option value="write">可读写</option>
             <option value="read">只读</option>
           </select>
+          <button id="export-csv" class="action" type="button" disabled>导出 CSV</button>
         </div>
       </div>
       <div class="table-wrap">
@@ -1314,13 +1315,13 @@
       modbus: {
         title: "Modbus TCP",
         eyebrow: "Industrial Register Workspace",
-        summary: "面向寄存器与线圈的工业采集页面。按数据区、功能码、偏移地址和缩放系数组织点位，实时值与设备模型同步。",
+        summary: "面向线圈、离散输入和寄存器的工业采集页面。按数据区、功能码、偏移地址和缩放系数组织点位，实时值与设备模型同步。",
         addressKey: "modbus",
-        mappingTitle: "寄存器与线圈映射",
-        mappingDescription: "区分 Input Register、Holding Register 与 Coil，并展示偏移地址及缩放系数。",
+        mappingTitle: "Modbus 四区映射",
+        mappingDescription: "区分 Coil、Discrete Input、Input Register 与 Holding Register，并展示逻辑地址、偏移、功能码及缩放系数。",
         features: [
           ["设备标识", "unit_id = 1", "客户端连接时使用相同的 Unit Identifier。"],
-          ["数据模型", "IR / HR / Coil", "测量值只读，设定值与控制位按权限写入。"],
+          ["数据模型", "COIL / DI / IR / HR", "输入区只读，线圈与保持寄存器按点位权限写入。"],
           ["字节序", "Big Endian", "寄存器采用 Modbus 网络字节序。"]
         ]
       },
@@ -1407,6 +1408,7 @@
     const mappingSearch = document.getElementById("mapping-search");
     const viewFilter = document.getElementById("view-filter");
     const accessFilter = document.getElementById("access-filter");
+    const exportCSV = document.getElementById("export-csv");
     const mappingHead = document.getElementById("mapping-head");
     const mappingBody = document.getElementById("mapping-body");
 
@@ -1644,9 +1646,10 @@
         "数据区与功能码",
         "浏览器不直接建立原始 Modbus TCP 连接；实时值由同一设备模型 API 提供。",
         [
+          ["Coil · FC01/05/15", "离散控制输出；FC01 读取，按点位权限使用 FC05/15 写入。"],
+          ["Discrete Input · FC02", "报警、状态等离散输入，只读。"],
           ["Input Register · FC04", "一次侧和二次1区核心测量，只读。"],
           ["Holding Register · FC03/06/16", "温度、压差、阀门与泵频率设定，可写。"],
-          ["Coil · FC01/05/15", "PLC 模式、阀门控制和智慧控制许可。"],
           ["缩放系数", "地址映射中的 ×0.1、×0.001 等用于原始整数换算。"]
         ],
         "mbpoll -m tcp -a " + config.modbus.unit_id + " -r 1 -c 16 -t 3:int " + host + " -p " + port
@@ -2301,7 +2304,7 @@
     function configureViewFilter() {
       let options = [];
       if (protocolKey === "modbus") {
-        options = [["", "全部数据区"], ["input", "Input Register"], ["holding", "Holding Register"], ["coil", "Coil"]];
+        options = [["", "全部数据区"], ["coil", "Coil"], ["discrete", "Discrete Input"], ["input", "Input Register"], ["holding", "Holding Register"]];
       } else if (protocolKey === "s7") {
         options = [["", "全部 S7 类型"], ["real", "REAL / DBD"], ["bit", "BOOL / DBX"]];
       } else if (protocolKey === "opcua") {
@@ -2322,19 +2325,49 @@
       });
     }
 
-    function modbusInfo(address) {
-      let area = "Other";
-      if (address.includes("/ IR")) area = "Input Register";
-      if (address.includes("/ HR")) area = "Holding Register";
-      if (address.includes("Coil")) area = "Coil";
-      const parts = address.split(" / ");
-      const scaleMatch = address.match(/×\s*([0-9.]+)/);
-      return {
-        area: area,
-        logical: parts[0] || address,
-        offset: parts[1] ? parts[1].split(" ")[0] : "—",
-        scale: scaleMatch ? "×" + scaleMatch[1] : "1"
+    function modbusInfo(address, pointWritable) {
+      const text = String(address);
+      const slash = text.lastIndexOf("/");
+      const mapping = slash >= 0 ? text.slice(slash + 1) : text;
+      const match = mapping.match(/\b(IR|HR|COIL|DI)\s*(\d+)\b/i);
+      const key = match ? match[1].toUpperCase() : "";
+      const areas = {
+        COIL: {name: "Coil", view: "coil", base: 1, read: "FC01", write: "FC05 / FC15"},
+        DI: {name: "Discrete Input", view: "discrete", base: 10001, read: "FC02"},
+        IR: {name: "Input Register", view: "input", base: 30001, read: "FC04"},
+        HR: {name: "Holding Register", view: "holding", base: 40001, read: "FC03", write: "FC06 / FC16"}
       };
+      const area = areas[key];
+      const offset = match ? Number(match[2]) : null;
+      const prefix = slash >= 0 ? text.slice(0, slash).trim() : "";
+      const writable = Boolean(area && area.write && pointWritable);
+      const scaleMatch = mapping.match(/[×x]\s*([+]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)/i);
+      return {
+        area: area ? area.name : "Other",
+        view: area ? area.view : "",
+        logical: prefix || (area && offset !== null ? String(area.base + offset).padStart(5, "0") : "—"),
+        offset: offset === null ? "—" : String(offset),
+        scale: scaleMatch ? "×" + scaleMatch[1] : "1",
+        functions: area ? area.read + (writable ? " / " + area.write : "") : "—",
+        writable: writable,
+        access: writable ? "可读写" : "只读"
+      };
+    }
+
+    function protocolWritable(point) {
+      if (protocolKey === "modbus") {
+        return modbusInfo(point.address[definition.addressKey] || "", point.writable).writable;
+      }
+      return protocolKey !== "iec61850" && point.writable;
+    }
+
+    function protocolAccess(point) {
+      if (protocolKey === "modbus") {
+        const info = modbusInfo(point.address[definition.addressKey] || "", point.writable);
+        return info.functions + " · " + info.access;
+      }
+      if (protocolKey === "iec61850") return "FC=MX · 只读";
+      return protocolWritable(point) ? "可读写" : "只读";
     }
 
     function s7Info(address) {
@@ -2348,10 +2381,7 @@
     function viewKind(point) {
       const address = (point.address && point.address[definition.addressKey]) || "";
       if (protocolKey === "modbus") {
-        const area = modbusInfo(address).area;
-        if (area === "Input Register") return "input";
-        if (area === "Holding Register") return "holding";
-        if (area === "Coil") return "coil";
+        return modbusInfo(address, point.writable).view;
       }
       if (protocolKey === "s7") return address.includes(".DBX") ? "bit" : "real";
       if (protocolKey === "opcua") return point.type;
@@ -2362,7 +2392,7 @@
     }
 
     function headersForProtocol() {
-      if (protocolKey === "modbus") return ["字段", "名称 / 分类", "数据区", "逻辑地址", "偏移", "缩放", "实时值", "权限"];
+      if (protocolKey === "modbus") return ["字段", "名称 / 分类", "数据区", "逻辑地址", "偏移", "缩放", "功能码", "实时值", "协议权限"];
       if (protocolKey === "s7") return ["字段", "名称 / 分类", "DB 地址", "类型", "字节 / 位偏移", "实时值", "质量", "权限"];
       if (protocolKey === "opcua") return ["字段", "名称 / 分类", "NodeId", "数据类型", "实时值", "质量", "权限"];
       if (protocolKey === "iec61850") return ["字段", "名称 / 分类", "ObjectReference", "FC", "实时值", "质量", "权限"];
@@ -2373,10 +2403,10 @@
     function rowValues(point) {
       const address = point.address[definition.addressKey];
       const name = point.name + "\n" + (point.category || "未分类");
-      const access = point.writable ? "可读写" : "只读";
+      const access = protocolWritable(point) ? "可读写" : "只读";
       if (protocolKey === "modbus") {
-        const info = modbusInfo(address);
-        return [point.id, name, info.area, info.logical, info.offset, info.scale, displayValue(point), access];
+        const info = modbusInfo(address, point.writable);
+        return [point.id, name, info.area, info.logical, info.offset, info.scale, info.functions, displayValue(point), info.access];
       }
       if (protocolKey === "s7") {
         const info = s7Info(address);
@@ -2391,17 +2421,58 @@
       return [point.id, name, address, point.type, displayValue(point), access];
     }
 
-    function renderMapping() {
+    function filteredProtocolPoints() {
       const query = mappingSearch.value.trim().toLowerCase();
       const view = viewFilter.value;
       const access = accessFilter.value;
-      const visible = protocolPoints.filter(function (point) {
+      return protocolPoints.filter(function (point) {
         const address = point.address[definition.addressKey] || "";
         const matchesText = !query || [point.id, point.name, point.category, address].join(" ").toLowerCase().includes(query);
         const matchesView = !view || viewKind(point) === view;
-        const matchesAccess = !access || (access === "write" ? point.writable : !point.writable);
+        const writable = protocolWritable(point);
+        const matchesAccess = !access || (access === "write" ? writable : !writable);
         return matchesText && matchesView && matchesAccess;
       });
+    }
+
+    function csvCell(value) {
+      let text = String(value == null ? "" : value);
+      const trimmed = text.trim();
+      if (/^[=+\-@]/.test(trimmed) && !Number.isFinite(Number(trimmed))) text = "'" + text;
+      return '"' + text.replace(/"/g, '""') + '"';
+    }
+
+    function exportProtocolCSV() {
+      const rows = filteredProtocolPoints();
+      if (!rows.length) return;
+      const headers = ["点位标识", "名称", "分类", "类型", "协议地址", "功能码 / 权限", "实时值", "单位", "质量"];
+      const lines = [headers].concat(rows.map(function (point) {
+        const value = typeof point.value === "object" ? JSON.stringify(point.value) : point.value;
+        return [
+          point.id,
+          point.name,
+          point.category || "",
+          point.type,
+          point.address[definition.addressKey] || "",
+          protocolAccess(point),
+          value == null ? "" : value,
+          point.unit || "",
+          point.quality || ""
+        ];
+      })).map(function (row) { return row.map(csvCell).join(","); });
+      const url = URL.createObjectURL(new Blob(["\uFEFF" + lines.join("\r\n")], {type: "text/csv;charset=utf-8"}));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = protocolKey + "-points.csv";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function renderMapping() {
+      const visible = filteredProtocolPoints();
+      exportCSV.disabled = !visible.length;
 
       currentHeaders = headersForProtocol();
       mappingHead.replaceChildren();
@@ -2442,7 +2513,7 @@
             cell.append(main, sub);
           } else if (index === currentHeaders.length - 1) {
             const badge = document.createElement("span");
-            badge.className = "access" + (point.writable ? " write" : "");
+            badge.className = "access" + (protocolWritable(point) ? " write" : "");
             badge.textContent = value;
             cell.appendChild(badge);
           } else {
@@ -2477,7 +2548,9 @@
       connectionGrid.replaceChildren();
       connectionValues().forEach(function (item) { addConnection(item[0], item[1]); });
       protocolPoints = device.points.filter(function (point) {
-        return point.address && point.address[definition.addressKey];
+        const address = point.address && point.address[definition.addressKey];
+        return address && address !== "通过 OPC UA / HTTP / MQTT 暴露" &&
+          (protocolKey !== "modbus" || modbusInfo(address, point.writable).view);
       });
       configureViewFilter();
       renderProtocolTool();
@@ -2501,6 +2574,7 @@
     mappingSearch.addEventListener("input", renderMapping);
     viewFilter.addEventListener("change", renderMapping);
     accessFilter.addEventListener("change", renderMapping);
+    exportCSV.addEventListener("click", exportProtocolCSV);
   </script>
 </body>
 </html>

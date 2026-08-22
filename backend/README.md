@@ -71,7 +71,14 @@ MQTT topic 与凭据：
 
 ## 常用地址
 
-Modbus Holding Register 从地址 `0` 起依次为 `m_026t_1`、`m_027p_1`、`m_001opening_1`、`m_005f_1`、`m_001f`、`m_001opening`；缩放系数均写在 Web 点位地址元数据中。Input Register `0..15` 为一次侧和二次1区核心测量。Coil `0..3` 为 PLC 模式、阀门控制状态及智慧控制许可。
+| Modbus 数据区 | 逻辑地址 | 点位偏移 | 读取功能码 | 写入功能码 | 协议权限 |
+| --- | --- | --- | --- | --- | --- |
+| Coil | `00001+` | `COIL0+` | FC01 | FC05 / FC15 | 按点位权限读写 |
+| Discrete Input | `10001+` | `DI0+` | FC02 | — | 只读 |
+| Input Register | `30001+` | `IR0+` | FC04 | — | 只读 |
+| Holding Register | `40001+` | `HR0+` | FC03 | FC06 / FC16 | 按点位权限读写 |
+
+Holding Register `0..5` 依次为 `m_026t_1`、`m_027p_1`、`m_001opening_1`、`m_005f_1`、`m_001f`、`m_001opening`；缩放系数写在点位地址元数据中。Input Register `0..15` 为一次侧和二次1区核心测量，Coil `0..3` 为 PLC 模式与控制状态，Discrete Input `0..4` 为报警及设备状态。
 
 S7 `DB1.DBD0..60` 为核心测量，`DB1.DBD64..76` 为 `m_026t_1`、`m_027p_1`、`m_001opening_1`、`m_005f_1` 四个 REAL 设定值；`DB1.DBX80.0..7` 为控制与报警位。
 

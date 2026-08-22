@@ -458,8 +458,19 @@ func preparePointDefinition(point *Point) (any, error) {
 	}
 	const indirectAddress = "通过 OPC UA / HTTP / MQTT 暴露"
 	if value := cleanAddress["modbus"]; value != "" && value != indirectAddress {
-		if _, _, _, ok := parseModbusPointAddress(value); !ok {
+		area, _, factor, ok := parseModbusPointAddress(value)
+		if !ok {
 			return nil, errors.New("invalid modbus address; use IR16 ×0.1, HR16, COIL2 or DI2")
+		}
+		if area == "COIL" || area == "DI" {
+			if point.Type != "boolean" && point.Type != "integer" {
+				return nil, errors.New("modbus COIL and DI require a boolean or integer point")
+			}
+			if factor != 1 {
+				return nil, errors.New("modbus COIL and DI do not support a scale factor")
+			}
+		} else if point.Type != "float" && point.Type != "integer" {
+			return nil, errors.New("modbus IR and HR require a numeric point")
 		}
 	}
 	if value := cleanAddress["s7"]; value != "" && value != indirectAddress {
@@ -504,6 +515,9 @@ func (store *Store) AddPoint(deviceID string, point *Point, source string) (any,
 	if store.points[deviceID][point.ID] != nil {
 		return nil, errors.New("point already exists")
 	}
+	if err := validateUniqueModbusAddress(device.Points, point, ""); err != nil {
+		return nil, err
+	}
 	initializePointWave(point, len(device.Points))
 	device.Points = append(device.Points, point)
 	store.points[deviceID][point.ID] = point
@@ -536,6 +550,9 @@ func (store *Store) UpdatePointDefinition(deviceID, pointID string, replacement 
 	}
 	replacement.Custom = current.Custom
 	if _, err := preparePointDefinition(replacement); err != nil {
+		return nil, err
+	}
+	if err := validateUniqueModbusAddress(device.Points, replacement, pointID); err != nil {
 		return nil, err
 	}
 	replacement.Quality = current.Quality
@@ -603,6 +620,7 @@ func (store *Store) LoadPointDefinitions() error {
 		return errors.New("points file must contain at least one point")
 	}
 	byID := make(map[string]*Point, len(points))
+	validated := make([]*Point, 0, len(points))
 	for index, point := range points {
 		if _, err := preparePointDefinition(point); err != nil {
 			return fmt.Errorf("point %d: %w", index, err)
@@ -610,8 +628,12 @@ func (store *Store) LoadPointDefinitions() error {
 		if byID[point.ID] != nil {
 			return fmt.Errorf("duplicate point id %q", point.ID)
 		}
+		if err := validateUniqueModbusAddress(validated, point, ""); err != nil {
+			return fmt.Errorf("point %d: %w", index, err)
+		}
 		initializePointWave(point, index)
 		byID[point.ID] = point
+		validated = append(validated, point)
 	}
 
 	store.mu.Lock()
@@ -623,6 +645,23 @@ func (store *Store) LoadPointDefinitions() error {
 	device.Points = points
 	store.points[heatingStationDeviceID] = byID
 	store.recordEventLocked("info", "points_load", heatingStationDeviceID, "", "config", fmt.Sprintf("已加载 %d 个持久化点位", len(points)))
+	return nil
+}
+
+func validateUniqueModbusAddress(points []*Point, candidate *Point, skipID string) error {
+	area, offset, _, ok := parseModbusPointAddress(candidate.Address["modbus"])
+	if !ok {
+		return nil
+	}
+	for _, point := range points {
+		if point.ID == skipID {
+			continue
+		}
+		otherArea, otherOffset, _, otherOK := parseModbusPointAddress(point.Address["modbus"])
+		if otherOK && area == otherArea && offset == otherOffset {
+			return fmt.Errorf("modbus address %s%d is already used by point %s", area, offset, point.ID)
+		}
+	}
 	return nil
 }
 

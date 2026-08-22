@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
 struct PointRow: Identifiable {
     let id: String
@@ -17,6 +18,130 @@ struct PointRow: Identifiable {
     let custom: Bool
 }
 
+enum ModbusArea: String, CaseIterable, Identifiable {
+    case holding = "HR"
+    case input = "IR"
+    case coil = "COIL"
+    case discrete = "DI"
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .holding: "Holding Register（保持寄存器）"
+        case .input: "Input Register（输入寄存器）"
+        case .coil: "Coil（线圈）"
+        case .discrete: "Discrete Input（离散输入）"
+        }
+    }
+    var token: String { self == .coil ? "Coil" : rawValue }
+    var logicalBase: Int {
+        switch self {
+        case .holding: 40001
+        case .input: 30001
+        case .coil: 1
+        case .discrete: 10001
+        }
+    }
+    var functions: String {
+        switch self {
+        case .holding: "读 FC03 · 写 FC06 / FC16"
+        case .input: "读 FC04 · 无写功能码"
+        case .coil: "读 FC01 · 写 FC05 / FC15"
+        case .discrete: "读 FC02 · 无写功能码"
+        }
+    }
+    var supportsWrite: Bool { self == .holding || self == .coil }
+    var supportsScale: Bool { self == .holding || self == .input }
+    func supports(pointType: String) -> Bool {
+        supportsScale ? pointType == "float" || pointType == "integer" : pointType == "boolean" || pointType == "integer"
+    }
+}
+
+enum ProtocolKind: String {
+    case modbus
+    case s7
+    case opcua
+    case mqtt
+    case http
+    case iec61850
+
+    var title: String {
+        switch self {
+        case .modbus: "Modbus TCP"
+        case .s7: "S7comm"
+        case .opcua: "OPC UA"
+        case .mqtt: "MQTT"
+        case .http: "HTTP / Web"
+        case .iec61850: "IEC 61850"
+        }
+    }
+
+    var addressKey: String { rawValue }
+
+    var endpointNote: String {
+        switch self {
+        case .modbus: "Unit ID 1 · 零基偏移"
+        case .s7: "Rack 0 · Slot 1 · DB1"
+        case .opcua: "Namespace 2"
+        case .mqtt: "遥测发布与命令订阅"
+        case .http: "REST API 与本地管理端"
+        case .iec61850: "Linux 构建启用 · FC=MX 只读"
+        }
+    }
+
+    func endpoint(mqttBroker: String) -> String {
+        switch self {
+        case .modbus: "127.0.0.1:1502"
+        case .s7: "127.0.0.1:1102"
+        case .opcua: "opc.tcp://127.0.0.1:4840"
+        case .mqtt: mqttBroker
+        case .http: "http://127.0.0.1:18082"
+        case .iec61850: "127.0.0.1:8102"
+        }
+    }
+
+    func access(for point: PointRow) -> String {
+        switch self {
+        case .modbus:
+            switch modbusArea(for: point.address[addressKey] ?? "") {
+            case .holding: return point.writable ? "FC03 读 · FC06/FC16 写" : "FC03 · 只读"
+            case .input: return "FC04 · 只读"
+            case .coil: return point.writable ? "FC01 读 · FC05/FC15 写" : "FC01 · 只读"
+            case .discrete: return "FC02 · 只读"
+            case nil: return point.writable ? "读写" : "只读"
+            }
+        case .s7: return point.writable ? "读取 · 写入" : "只读"
+        case .opcua: return point.writable ? "Read · Write" : "Read"
+        case .mqtt: return point.writable ? "发布遥测 · 接收命令" : "发布遥测"
+        case .http: return point.writable ? "GET 遥测 · POST 控制" : "GET 遥测"
+        case .iec61850: return "FC=MX · 只读"
+        }
+    }
+
+    private func modbusArea(for address: String) -> ModbusArea? {
+        let token = (address.split(separator: "/").last.map(String.init) ?? address)
+            .trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        return ModbusArea.allCases.first { token.hasPrefix($0.rawValue) }
+    }
+}
+
+enum ProtocolPointCSV {
+    static func make(kind: ProtocolKind, points: [PointRow]) -> String {
+        let headers = ["点位标识", "名称", "分类", "数据类型", "协议地址", "功能码 / 权限", "实时值", "单位", "质量"]
+        let records = points.map { point in
+            [point.id, point.name, point.category, point.type, point.address[kind.addressKey] ?? "",
+             kind.access(for: point), point.value, point.unit, point.quality]
+        }
+        return "\u{FEFF}" + ([headers] + records).map { $0.map(escape).joined(separator: ",") }.joined(separator: "\r\n") + "\r\n"
+    }
+
+    private static func escape(_ value: String) -> String {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let safe = trimmed.first.map { "=+-@".contains($0) } == true && Double(trimmed) == nil ? "'" + value : value
+        return "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+    }
+}
+
 struct PointDraft {
     var id = ""
     var name = ""
@@ -28,12 +153,33 @@ struct PointDraft {
     var maximum = ""
     var writable = true
     var auto = false
-    var modbus = ""
+    var modbusArea = ""
+    var modbusOffset = ""
+    var modbusScale = "1"
+    var originalModbus = ""
     var s7 = ""
     var opcua = ""
     var mqtt = ""
     var http = ""
+    var iec61850 = ""
     var custom = true
+
+    var modbus: String {
+        guard let area = ModbusArea(rawValue: modbusArea) else { return originalModbus }
+        guard let offset = UInt16(modbusOffset.trimmingCharacters(in: .whitespacesAndNewlines)) else { return "" }
+        let rawScale = modbusScale.trimmingCharacters(in: .whitespacesAndNewlines)
+        let suffix = !area.supportsScale || Double(rawScale) == 1 ? "" : " ×\(rawScale)"
+        return String(format: "%05d / %@%d%@", area.logicalBase + Int(offset), area.token, offset, suffix)
+    }
+
+    var hasValidModbus: Bool {
+        guard !modbusArea.isEmpty else { return true }
+        guard let area = ModbusArea(rawValue: modbusArea),
+              UInt16(modbusOffset.trimmingCharacters(in: .whitespacesAndNewlines)) != nil else { return false }
+        if !area.supportsScale { return true }
+        guard let scale = Double(modbusScale.trimmingCharacters(in: .whitespacesAndNewlines)) else { return false }
+        return scale.isFinite && scale > 0
+    }
 
     init() {}
     init(_ point: PointRow) {
@@ -41,18 +187,35 @@ struct PointDraft {
         value = point.value; unit = point.unit; writable = point.writable; auto = point.auto
         minimum = point.minimum.map { String(format: "%g", $0) } ?? ""
         maximum = point.maximum.map { String(format: "%g", $0) } ?? ""
-        modbus = point.address["modbus"] ?? ""; s7 = point.address["s7"] ?? ""
+        loadModbus(point.address["modbus"] ?? ""); s7 = point.address["s7"] ?? ""
         opcua = point.address["opcua"] ?? ""; mqtt = point.address["mqtt"] ?? ""
-        http = point.address["http"] ?? ""; custom = point.custom
+        http = point.address["http"] ?? ""; iec61850 = point.address["iec61850"] ?? ""
+        custom = point.custom
     }
-}
 
-struct ProtocolRow: Identifiable {
-    let name: String
-    let endpoint: String
-    let note: String
-    let local: Bool
-    var id: String { name }
+    private mutating func loadModbus(_ value: String) {
+        let address = value.split(separator: "/").last.map(String.init) ?? value
+        let fields = address.replacingOccurrences(of: "×", with: " ×")
+            .split(whereSeparator: \.isWhitespace).map(String.init)
+        guard (1...2).contains(fields.count),
+              let area = ModbusArea.allCases.first(where: { fields[0].uppercased().hasPrefix($0.rawValue) }),
+              let offset = UInt16(fields[0].dropFirst(area.rawValue.count)) else {
+            originalModbus = value
+            return
+        }
+        var scale = "1"
+        if fields.count == 2 {
+            scale = String(fields[1].dropFirst())
+            guard ["×", "X"].contains(String(fields[1].prefix(1)).uppercased()),
+                  let number = Double(scale), number.isFinite, number > 0 else {
+                originalModbus = value
+                return
+            }
+        }
+        modbusArea = area.rawValue
+        modbusOffset = String(offset)
+        modbusScale = scale
+    }
 }
 
 enum Page: String, CaseIterable, Identifiable {
@@ -60,7 +223,12 @@ enum Page: String, CaseIterable, Identifiable {
     case points = "实时测点"
     case pointConfig = "点位配置"
     case controls = "控制命令"
-    case protocols = "协议连接"
+    case modbus = "Modbus TCP"
+    case s7 = "S7comm"
+    case opcua = "OPC UA"
+    case mqtt = "MQTT"
+    case http = "HTTP / Web"
+    case iec61850 = "IEC 61850"
     case logs = "运行日志"
     var id: String { rawValue }
     var icon: String {
@@ -69,8 +237,25 @@ enum Page: String, CaseIterable, Identifiable {
         case .points: "tablecells"
         case .pointConfig: "square.and.pencil"
         case .controls: "slider.horizontal.3"
-        case .protocols: "network"
+        case .modbus: "point.3.connected.trianglepath.dotted"
+        case .s7: "memorychip"
+        case .opcua: "square.stack.3d.up"
+        case .mqtt: "antenna.radiowaves.left.and.right"
+        case .http: "network"
+        case .iec61850: "bolt.horizontal.circle"
         case .logs: "text.alignleft"
+        }
+    }
+
+    var protocolKind: ProtocolKind? {
+        switch self {
+        case .modbus: .modbus
+        case .s7: .s7
+        case .opcua: .opcua
+        case .mqtt: .mqtt
+        case .http: .http
+        case .iec61850: .iec61850
+        default: nil
         }
     }
 }
@@ -310,8 +495,13 @@ final class SimulatorModel: ObservableObject {
         default: value = draft.value
         }
         guard let value else { commandMessage = "初始值格式不正确"; completion(false); return }
+        guard draft.hasValidModbus else {
+            commandMessage = "Modbus 偏移需为 0…65535，缩放系数需为正数"
+            completion(false)
+            return
+        }
         var address = [String: String]()
-        for (key, raw) in ["modbus": draft.modbus, "s7": draft.s7, "opcua": draft.opcua, "mqtt": draft.mqtt, "http": draft.http] {
+        for (key, raw) in ["modbus": draft.modbus, "s7": draft.s7, "opcua": draft.opcua, "mqtt": draft.mqtt, "http": draft.http, "iec61850": draft.iec61850] {
             let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             if !text.isEmpty { address[key] = text }
         }
@@ -383,8 +573,20 @@ struct ContentView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(Page.allCases, selection: $page) { item in
-                Label(item.rawValue, systemImage: item.icon).tag(item)
+            List(selection: $page) {
+                Section("通用工具") {
+                    ForEach([Page.overview, .points, .pointConfig, .controls]) { item in
+                        Label(item.rawValue, systemImage: item.icon).tag(item)
+                    }
+                }
+                Section("协议输出") {
+                    ForEach([Page.modbus, .s7, .opcua, .mqtt, .http, .iec61850]) { item in
+                        Label(item.rawValue, systemImage: item.icon).tag(item)
+                    }
+                }
+                Section("诊断") {
+                    Label(Page.logs.rawValue, systemImage: Page.logs.icon).tag(Page.logs)
+                }
             }
             .navigationTitle("工业协议模拟器")
             .navigationSplitViewColumnWidth(min: 180, ideal: 210)
@@ -394,7 +596,9 @@ struct ContentView: View {
             case .points: PointsView(model: model)
             case .pointConfig: PointConfigView(model: model)
             case .controls: ControlsView(model: model)
-            case .protocols: ProtocolsView(model: model)
+            case .modbus, .s7, .opcua, .mqtt, .http, .iec61850:
+                ProtocolOutputView(model: model, kind: (page ?? .modbus).protocolKind ?? .modbus)
+                    .id((page ?? .modbus).rawValue)
             case .logs: LogsView(model: model)
             }
         }
@@ -568,12 +772,16 @@ struct PointConfigView: View {
 
                     GroupBox("协议地址") {
                         VStack(alignment: .leading, spacing: 10) {
-                            addressField("Modbus", placeholder: "IR16 ×0.1 或 HR6 ×0.1", text: $draft.modbus)
+                            modbusAddressEditor
+                            Divider()
                             addressField("S7comm", placeholder: "DB1.DBD84 / REAL", text: $draft.s7)
                             addressField("OPC UA", placeholder: "ns=2;s=temperature_1", text: $draft.opcua)
                             addressField("MQTT", placeholder: "telemetry.temperature_1", text: $draft.mqtt)
                             addressField("HTTP", placeholder: "telemetry.temperature_1", text: $draft.http)
-                            Text("Modbus：IR/HR/Coil/DI；S7：DB1.DBD 字节偏移。新增 OPC UA 点位后请重启模拟器。")
+                            if !draft.iec61850.isEmpty {
+                                addressField("IEC 61850", placeholder: "ObjectReference", text: $draft.iec61850).disabled(true)
+                            }
+                            Text("S7：DB1.DBD 字节偏移。新增 OPC UA 点位后请重启模拟器。")
                                 .font(.caption).foregroundStyle(.secondary)
                         }.padding(10)
                     }
@@ -583,6 +791,12 @@ struct PointConfigView: View {
         }
         .onChange(of: selectedID) { id in
             if let id, let point = model.points.first(where: { $0.id == id }) { draft = PointDraft(point) }
+        }
+        .onChange(of: draft.type) { type in
+            if let area = ModbusArea(rawValue: draft.modbusArea), !area.supports(pointType: type) {
+                draft.modbusArea = ""
+                draft.originalModbus = ""
+            }
         }
         .alert("删除自定义点位？", isPresented: $confirmDelete) {
             Button("删除", role: .destructive) {
@@ -598,6 +812,52 @@ struct PointConfigView: View {
 
     private func addressField(_ title: String, placeholder: String, text: Binding<String>) -> some View {
         HStack { Text(title).frame(width: 76, alignment: .trailing); TextField(placeholder, text: text).font(.system(.body, design: .monospaced)) }
+    }
+
+    private var modbusAreaBinding: Binding<String> {
+        Binding(get: { draft.modbusArea }, set: {
+            draft.modbusArea = $0
+            draft.originalModbus = ""
+            if draft.modbusOffset.isEmpty { draft.modbusOffset = "0" }
+            if draft.modbusScale.isEmpty { draft.modbusScale = "1" }
+            if ModbusArea(rawValue: $0)?.supportsScale == false { draft.modbusScale = "1" }
+        })
+    }
+
+    @ViewBuilder private var modbusAddressEditor: some View {
+        HStack(alignment: .top) {
+            Text("Modbus").frame(width: 76, alignment: .trailing).padding(.top, 5)
+            VStack(alignment: .leading, spacing: 8) {
+                Picker("数据区", selection: modbusAreaBinding) {
+                    Text("未配置").tag("")
+                    ForEach(ModbusArea.allCases.filter { $0.supports(pointType: draft.type) }) { Text($0.title).tag($0.rawValue) }
+                }.labelsHidden().frame(maxWidth: 330)
+                if let area = ModbusArea(rawValue: draft.modbusArea) {
+                    HStack {
+                        TextField("零基偏移 0…65535", text: $draft.modbusOffset)
+                            .font(.system(.body, design: .monospaced)).frame(width: 150)
+                        Text("逻辑地址 \(String(format: "%05d", area.logicalBase + Int(UInt16(draft.modbusOffset) ?? 0)))")
+                            .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+                        if area.supportsScale {
+                            Text("缩放")
+                            TextField("1", text: $draft.modbusScale)
+                                .font(.system(.body, design: .monospaced)).frame(width: 80)
+                        }
+                    }
+                    Text(area.functions).font(.caption).foregroundStyle(.secondary)
+                    Text(area.supportsWrite
+                         ? (draft.writable ? "当前点位允许 Modbus 写入。" : "当前点位未勾选“允许写入”，Modbus 写功能码会被拒绝。")
+                         : "该数据区协议只读；点位的“允许写入”仅影响其他协议。")
+                        .font(.caption).foregroundStyle(area.supportsWrite && draft.writable ? .green : .orange)
+                } else if !draft.originalModbus.isEmpty {
+                    Text("现有地址将原样保留：\(draft.originalModbus)")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text(draft.type == "string" ? "字符串点位不支持 Modbus 映射。" : "选择与数据类型匹配的数据区，再配置零基偏移。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
     }
 }
 
@@ -631,20 +891,88 @@ struct ControlsView: View {
     }
 }
 
-struct ProtocolsView: View {
+struct ProtocolOutputView: View {
     @ObservedObject var model: SimulatorModel
-    private var rows: [ProtocolRow] {[
-        ProtocolRow(name: "Modbus TCP", endpoint: "127.0.0.1:1502", note: "Unit ID 1", local: true),
-        ProtocolRow(name: "S7comm", endpoint: "127.0.0.1:1102", note: "Rack 0 · Slot 1 · DB1", local: true),
-        ProtocolRow(name: "OPC UA", endpoint: "opc.tcp://127.0.0.1:4840", note: "Namespace 2", local: true),
-        ProtocolRow(name: "HTTP / Web", endpoint: "http://127.0.0.1:18082", note: "浏览器管理端", local: true),
-        ProtocolRow(name: "MQTT", endpoint: model.mqttBroker, note: "外部 Broker", local: false),
-        ProtocolRow(name: "IEC 61850 MMS", endpoint: "Linux 构建时配置", note: "macOS 本地不启用", local: false)
-    ]}
+    let kind: ProtocolKind
+    @State private var search = ""
+    @State private var exportMessage = ""
+
+    private var protocolRows: [PointRow] {
+        model.points.filter { point in
+            let address = point.address[kind.addressKey]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return !address.isEmpty && address != "通过 OPC UA / HTTP / MQTT 暴露"
+        }.sorted { $0.id.localizedCompare($1.id) == .orderedAscending }
+    }
+
+    private var rows: [PointRow] {
+        guard !search.isEmpty else { return protocolRows }
+        return protocolRows.filter { point in
+            [point.id, point.name, point.category, point.address[kind.addressKey] ?? ""]
+                .contains { $0.localizedCaseInsensitiveContains(search) }
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("协议连接").font(.title.bold())
-            Text("服务只监听本机回环地址，不对局域网暴露。端点可直接复制到测试客户端。") .foregroundStyle(.secondary)
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(kind.title).font(.title.bold())
+                    Text("当前协议共 \(protocolRows.count) 个点位，地址、实时值和访问方式独立显示。")
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button { exportCSV() } label: { Label("导出 CSV", systemImage: "square.and.arrow.up") }
+                    .disabled(protocolRows.isEmpty)
+            }
+            GroupBox("连接参数") {
+                Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 7) {
+                    GridRow {
+                        Text("端点")
+                        Text(kind.endpoint(mqttBroker: model.mqttBroker))
+                            .font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                    }
+                    GridRow { Text("说明"); Text(kind.endpointNote).foregroundStyle(.secondary) }
+                }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            protocolConfiguration
+            Table(rows) {
+                TableColumn("点位") { point in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(point.name).fontWeight(.medium)
+                        Text(point.id).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+                    }
+                }.width(min: 150, ideal: 190)
+                TableColumn("分类 / 类型") { point in
+                    VStack(alignment: .leading, spacing: 2) { Text(point.category); Text(point.type).font(.caption).foregroundStyle(.secondary) }
+                }.width(min: 100, ideal: 125)
+                TableColumn("协议地址") { point in
+                    Text(point.address[kind.addressKey] ?? "—").font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                }.width(min: 175, ideal: 245)
+                TableColumn("当前值") { point in Text("\(point.value) \(point.unit)").fontWeight(.medium) }.width(min: 90, ideal: 115)
+                TableColumn("功能码 / 权限") { point in Text(kind.access(for: point)).foregroundStyle(.secondary) }.width(min: 145, ideal: 185)
+                TableColumn("质量") { point in
+                    Label(point.quality, systemImage: point.quality == "good" ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(point.quality == "good" ? .green : .orange)
+                }.width(90)
+            }
+            .searchable(text: $search, prompt: "搜索当前协议点位或地址")
+            if !exportMessage.isEmpty { Text(exportMessage).font(.caption).foregroundStyle(.secondary) }
+        }.padding(22)
+    }
+
+    @ViewBuilder private var protocolConfiguration: some View {
+        switch kind {
+        case .modbus:
+            GroupBox("数据区与功能码") {
+                Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 6) {
+                    GridRow { Text("数据区").fontWeight(.semibold); Text("读取").fontWeight(.semibold); Text("写入").fontWeight(.semibold) }
+                    GridRow { Text("Coil"); Text("FC01"); Text("FC05 / FC15") }
+                    GridRow { Text("Discrete Input"); Text("FC02"); Text("—") }
+                    GridRow { Text("Holding Register"); Text("FC03"); Text("FC06 / FC16") }
+                    GridRow { Text("Input Register"); Text("FC04"); Text("—") }
+                }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        case .mqtt:
             GroupBox("MQTT Broker 配置") {
                 VStack(alignment: .leading, spacing: 9) {
                     HStack {
@@ -661,6 +989,7 @@ struct ProtocolsView: View {
                     }.font(.caption)
                 }.padding(8)
             }
+        case .http:
             GroupBox("Web 管理端") {
                 HStack(alignment: .center, spacing: 18) {
                     Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 7) {
@@ -673,13 +1002,31 @@ struct ProtocolsView: View {
                         .disabled(!model.running)
                 }.padding(8)
             }
-            Table(rows) {
-                TableColumn("状态") { row in Circle().fill(row.local && model.running ? .green : .orange).frame(width: 9, height: 9) }.width(55)
-                TableColumn("协议") { row in Text(row.name).fontWeight(.semibold) }.width(min: 120, ideal: 150)
-                TableColumn("端点") { row in Text(row.endpoint).font(.system(.body, design: .monospaced)).textSelection(.enabled) }.width(min: 190, ideal: 250)
-                TableColumn("说明") { row in Text(row.note).foregroundStyle(.secondary) }
+        case .iec61850:
+            GroupBox("运行说明") {
+                Text("macOS 桌面版用于查看和导出 IEC 61850 点位映射；MMS 服务在 Linux + libIEC61850 构建中启用。")
+                    .foregroundStyle(.secondary).padding(8).frame(maxWidth: .infinity, alignment: .leading)
             }
-        }.padding(22)
+        case .s7, .opcua:
+            EmptyView()
+        }
+    }
+
+    private func exportCSV() {
+        let panel = NSSavePanel()
+        panel.title = "导出 \(kind.title) 点位"
+        panel.nameFieldStringValue = "industrial-protocol-points-\(kind.rawValue).csv"
+        panel.allowedContentTypes = [.commaSeparatedText]
+        panel.canCreateDirectories = true
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            do {
+                try ProtocolPointCSV.make(kind: kind, points: protocolRows).write(to: url, atomically: true, encoding: .utf8)
+                exportMessage = "已导出 \(protocolRows.count) 个点位：\(url.lastPathComponent)"
+            } catch {
+                exportMessage = "导出失败：\(error.localizedDescription)"
+            }
+        }
     }
 }
 

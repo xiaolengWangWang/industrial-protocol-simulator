@@ -4,6 +4,7 @@ import (
 	"math"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -79,6 +80,25 @@ func TestHeatingStationCustomAutoPointTicks(t *testing.T) {
 	value, _ := store.PointValue(heatingStationDeviceID, point.ID)
 	if value == 50.0 {
 		t.Fatalf("auto point did not change: %v", value)
+	}
+}
+
+func TestPointDefinitionRejectsInvalidModbusMappings(t *testing.T) {
+	store := newStore(defaultConfig())
+	tests := []struct {
+		id, pointType, address, errorText string
+		value                             any
+	}{
+		{"duplicate", "float", "HR0 ×0.1", "already used", float64(1)},
+		{"wrong_type", "boolean", "HR650", "numeric point", true},
+		{"scaled_bit", "integer", "COIL650 ×0.1", "do not support", int64(1)},
+		{"wrong_logical", "float", "30001 / HR0", "invalid modbus", float64(1)},
+	}
+	for _, test := range tests {
+		point := &Point{ID: test.id, Name: test.id, Type: test.pointType, Value: test.value, Address: map[string]string{"modbus": test.address}}
+		if _, err := store.AddPoint(heatingStationDeviceID, point, "test"); err == nil || !strings.Contains(err.Error(), test.errorText) {
+			t.Fatalf("address %q error=%v, want %q", test.address, err, test.errorText)
+		}
 	}
 }
 
