@@ -13,13 +13,14 @@ import (
 	"time"
 )
 
-const appVersion = "0.4.1"
+const appVersion = "0.5.0"
 
 type Config struct {
 	Name         string         `json:"name"`
 	PublicHost   string         `json:"public_host"`
 	TickInterval string         `json:"tick_interval"`
 	PointsFile   string         `json:"points_file,omitempty"`
+	DatabaseFile string         `json:"database_file,omitempty"`
 	Web          WebConfig      `json:"web"`
 	Modbus       ModbusConfig   `json:"modbus"`
 	S7           S7Config       `json:"s7"`

@@ -272,6 +272,17 @@
       background: #79edb9;
     }
 
+    .btn-danger {
+      border-color: rgba(255, 107, 122, .38);
+      color: #ff9aa5;
+      background: rgba(255, 107, 122, .08);
+    }
+
+    .btn-danger:hover {
+      border-color: rgba(255, 107, 122, .65);
+      background: rgba(255, 107, 122, .14);
+    }
+
     .btn-small {
       min-height: 31px;
       padding: 0 10px;
@@ -888,6 +899,50 @@
       line-height: 1.6;
     }
 
+    .protocol-address-box {
+      grid-column: 1 / -1;
+      padding: 15px;
+      border: 1px solid var(--line-soft);
+      border-radius: 11px;
+      background: rgba(9, 17, 27, .5);
+    }
+
+    .protocol-address-box h3 { margin: 0 0 13px; font-size: 13px; }
+
+    .protocol-address-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .modbus-preview {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .modbus-preview span {
+      min-height: 36px;
+      padding: 9px 10px;
+      border: 1px solid var(--line-soft);
+      border-radius: 8px;
+      color: #9fc7e8;
+      background: rgba(16, 21, 29, .72);
+      font-family: "SFMono-Regular", Consolas, monospace;
+      font-size: 10px;
+      line-height: 1.5;
+    }
+
+    .protocol-field-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .point-row-actions { display: flex; gap: 7px; white-space: nowrap; }
+
     .dialog-actions {
       display: flex;
       justify-content: flex-end;
@@ -942,6 +997,9 @@
       .dialog-field.span-2,
       .dialog-checks { grid-column: auto; }
       .device-overview-grid { grid-template-columns: 1fr; }
+      .protocol-address-grid,
+      .protocol-field-grid,
+      .modbus-preview { grid-template-columns: 1fr; }
       .dialog-actions { flex-direction: column-reverse; }
       .dialog-actions .btn { width: 100%; }
     }
@@ -1337,7 +1395,7 @@
         </div>
         <div class="device-list-toolbar">
           <input id="device-search" class="input" type="search" placeholder="搜索设备、ID 或协议" aria-label="搜索设备">
-          <span class="runtime-label">运行时</span>
+          <span id="storage-label" class="runtime-label">正在读取存储…</span>
         </div>
         <div id="device-list" class="device-list">
           <div class="skeleton" style="height:62px"></div>
@@ -1386,7 +1444,7 @@
       </div>
       <div class="dialog-body">
         <div class="guide-grid">
-          <article class="guide-card"><span class="guide-step">1</span><h3>选择设备</h3><p>使用左侧搜索快速定位默认的 10 台设备或运行时新增设备，点击卡片查看实时点位。</p></article>
+          <article class="guide-card"><span class="guide-step">1</span><h3>选择设备</h3><p>使用左侧搜索快速定位默认的 10 台设备或自定义设备，点击卡片查看实时点位。</p></article>
           <article class="guide-card"><span class="guide-step">2</span><h3>调整运行状态</h3><p>进入“设备设置”切换 enabled、mode 与 fault。顶部场景会同时作用于全部设备。</p></article>
           <article class="guide-card"><span class="guide-step">3</span><h3>扩展模型</h3><p>点击“新增设备”创建测试设备；在设备详情内点击“新增点位”补充自定义采集或控制字段。</p></article>
           <article class="guide-card"><span class="guide-step">4</span><h3>观察物理联动</h3><p>写入阀门开度、泵启停或频率设定后，持续观察实际反馈、流量、压差、温差、热量和功率的惯性变化。</p></article>
@@ -1394,7 +1452,7 @@
         <div class="dialog-note">阀门联动：开大阀门后实际开度逐步上升，流量和供热量随之增加；固定泵频率下，阀门阻力减小，供回压差通常会下降。关阀时变化方向相反，温度和累计量不会瞬时跳变。</div>
         <div class="dialog-note">泵组联动：提高频率会增加流量和压差，泵功率按频率三次方近似增长；停泵后频率反馈、流量、压差、功率和热量会按设备惯性逐步衰减。</div>
         <div class="dialog-note">一次侧旁通：开大旁通阀会增加 <code>m_003q_p</code>，但减少参与换热的有效流量和可传递热量。直接写入主阀或分区阀会自动切换对应阀门回路为 manual，避免自动控制立即覆盖命令。</div>
-        <div class="dialog-note">运行时创建：自定义设备与点位保存在当前进程内，服务重启后恢复为默认 10 台设备。适合接口联调和临时模拟，不替代持久化配置。</div>
+        <div class="dialog-note">本地持久化：发行配置默认把自定义设备、设备设置和点位定义保存到 SQLite，桌面端与 Web 端共用；未配置 database_file 时仅在当前进程有效。</div>
         <div class="dialog-note">访问控制：页面与 API 由登录会话统一保护，操作请求会自动携带当前会话；会话失效后系统会返回登录页。</div>
       </div>
       <div class="dialog-actions"><button class="btn btn-primary" type="button" data-close-dialog>知道了</button></div>
@@ -1415,7 +1473,7 @@
           <div class="dialog-field"><label class="field-label" for="create-device-endpoint">Endpoint（可选）</label><input id="create-device-endpoint" class="input" maxlength="300" placeholder="留空时自动生成 HTTP API 地址"></div>
           <div class="dialog-field span-2"><label class="field-label" for="create-device-description">设备说明</label><textarea id="create-device-description" class="textarea" maxlength="500" placeholder="说明设备用途、现场位置或本次联调目标"></textarea></div>
           <div class="dialog-checks"><label class="dialog-check"><input id="create-device-enabled" type="checkbox" checked> 创建后立即启用</label></div>
-          <div class="dialog-note">新设备先以空点位模型创建。提交成功后会自动选中该设备，请继续使用“新增点位”补充字段。</div>
+          <div class="dialog-note">新设备先以空点位模型创建；启用 SQLite 时会自动保存。提交成功后会自动选中该设备，请继续使用“新增点位”补充字段。</div>
         </div>
       </div>
       <div class="dialog-actions"><button class="btn" type="button" data-close-dialog>取消</button><button class="btn btn-primary" type="submit">创建设备</button></div>
@@ -1443,7 +1501,7 @@
   <dialog id="create-point-dialog" class="operation-dialog dialog-wide">
     <form id="create-point-form" class="dialog-shell">
       <div class="dialog-head">
-        <div><h2>新增自定义设备点位</h2><p id="point-device-label">尚未选择设备</p></div>
+        <div><h2 id="point-dialog-title">新增自定义设备点位</h2><p id="point-device-label">尚未选择设备</p></div>
         <button class="dialog-close" type="button" data-close-dialog aria-label="关闭">×</button>
       </div>
       <div class="dialog-body">
@@ -1456,14 +1514,31 @@
           <div class="dialog-field"><label class="field-label" for="create-point-unit">单位</label><input id="create-point-unit" class="input" placeholder="℃"></div>
           <div class="dialog-field"><label class="field-label" for="create-point-min">最小值（可选）</label><input id="create-point-min" class="input" type="number" step="any" placeholder="-50"></div>
           <div class="dialog-field"><label class="field-label" for="create-point-max">最大值（可选）</label><input id="create-point-max" class="input" type="number" step="any" placeholder="150"></div>
-          <div class="dialog-field"><label class="field-label" for="create-point-address-protocol">地址类型</label><select id="create-point-address-protocol" class="select"><option value="http">http</option><option value="mqtt">mqtt</option><option value="modbus">modbus</option><option value="s7">s7</option><option value="opcua">opcua</option><option value="database">database</option></select></div>
-          <div class="dialog-field"><label class="field-label" for="create-point-address-value">协议地址（可选）</label><input id="create-point-address-value" class="input" placeholder="telemetry.room_temperature"></div>
+          <section class="protocol-address-box" aria-labelledby="protocol-address-title">
+            <h3 id="protocol-address-title">协议地址</h3>
+            <div class="protocol-address-grid">
+              <div class="dialog-field"><label class="field-label" for="point-modbus-area">Modbus 数据区</label><select id="point-modbus-area" class="select"><option value="">未配置</option><option value="HR">Holding Register（HR）</option><option value="IR">Input Register（IR）</option><option value="COIL">Coil（COIL）</option><option value="DI">Discrete Input（DI）</option></select></div>
+              <div class="dialog-field"><label class="field-label" for="point-modbus-offset">零基偏移</label><input id="point-modbus-offset" class="input" type="number" min="0" max="65535" step="1" placeholder="0"></div>
+              <div class="dialog-field"><label class="field-label" for="point-modbus-scale">缩放</label><input id="point-modbus-scale" class="input" type="number" min="0" step="any" value="1" placeholder="1"></div>
+            </div>
+            <div class="modbus-preview" aria-live="polite">
+              <span id="point-modbus-logical">逻辑地址：未配置</span>
+              <span id="point-modbus-functions">功能码：未配置</span>
+              <span id="point-modbus-access">请选择与数据类型匹配的数据区</span>
+            </div>
+            <div class="protocol-field-grid">
+              <div class="dialog-field"><label class="field-label" for="point-address-s7">S7comm 地址</label><input id="point-address-s7" class="input" placeholder="DB1.DBD84 / REAL"></div>
+              <div class="dialog-field"><label class="field-label" for="point-address-opcua">OPC UA NodeId</label><input id="point-address-opcua" class="input" placeholder="ns=2;s=device.point"></div>
+              <div class="dialog-field"><label class="field-label" for="point-address-mqtt">MQTT Topic / 字段</label><input id="point-address-mqtt" class="input" placeholder="telemetry.device.point / command.device.point"></div>
+              <div class="dialog-field"><label class="field-label" for="point-address-http">HTTP 字段</label><input id="point-address-http" class="input" placeholder="telemetry.point / control.point"></div>
+            </div>
+          </section>
           <div class="dialog-field span-2"><label class="field-label" for="create-point-remark">点位说明</label><textarea id="create-point-remark" class="textarea" maxlength="500" placeholder="说明数据来源、写入含义或换算方式"></textarea></div>
           <div class="dialog-checks"><label class="dialog-check"><input id="create-point-writable" type="checkbox"> 允许写入</label><label class="dialog-check"><input id="create-point-auto" type="checkbox" checked> 自动波动（仅数值型）</label></div>
-          <div class="dialog-note">自定义点位为运行时数据。数值型且启用“自动波动”时，系统会围绕初始值生成平滑变化；boolean 与 string 不支持最小值、最大值或自动波动。</div>
+          <div class="dialog-note">内置点位和自定义点位都可编辑；只有自定义点位可以删除。启用 SQLite 时会保存修改。boolean 与 string 不支持最小值、最大值或自动波动。</div>
         </div>
       </div>
-      <div class="dialog-actions"><button class="btn" type="button" data-close-dialog>取消</button><button class="btn btn-primary" type="submit">创建点位</button></div>
+      <div class="dialog-actions"><button id="delete-point-button" class="btn btn-danger" type="button" hidden>删除点位</button><button class="btn" type="button" data-close-dialog>取消</button><button id="point-submit-button" class="btn btn-primary" type="submit">创建点位</button></div>
     </form>
   </dialog>
 
@@ -1476,8 +1551,18 @@
       var app = {
         state: null,
         selectedDeviceID: null,
+        pendingDeviceID: null,
         deviceQuery: "",
         loading: false,
+        mutations: 0,
+        refreshToken: 0,
+        refreshQueued: false,
+        editingDeviceID: null,
+        editingPointID: null,
+        editingPointType: null,
+        editingPointAddress: {},
+        modbusAddressDirty: false,
+        storageEnabled: false,
       };
 
       var elements = {
@@ -1494,13 +1579,23 @@
         deviceCount: document.getElementById("device-count"),
         eventBody: document.getElementById("event-body"),
         lastSync: document.getElementById("last-sync"),
+        storageLabel: document.getElementById("storage-label"),
         usageDialog: document.getElementById("usage-dialog"),
         createDeviceDialog: document.getElementById("create-device-dialog"),
         createDeviceForm: document.getElementById("create-device-form"),
         deviceSettingsDialog: document.getElementById("device-settings-dialog"),
         deviceSettingsForm: document.getElementById("device-settings-form"),
         createPointDialog: document.getElementById("create-point-dialog"),
-        createPointForm: document.getElementById("create-point-form")
+        createPointForm: document.getElementById("create-point-form"),
+        deletePointButton: document.getElementById("delete-point-button"),
+        pointSubmitButton: document.getElementById("point-submit-button")
+      };
+
+      var modbusAreas = {
+        HR: {base: 40001, functions: "读 FC03 · 写 FC06 / FC16", register: true, writable: true},
+        IR: {base: 30001, functions: "读 FC04 · 无写功能码", register: true, writable: false},
+        COIL: {base: 1, functions: "读 FC01 · 写 FC05 / FC15", register: false, writable: true},
+        DI: {base: 10001, functions: "读 FC02 · 无写功能码", register: false, writable: false}
       };
 
       function escapeHTML(value) {
@@ -1538,6 +1633,16 @@
           throw requestError;
         }
         return data;
+      }
+
+      async function mutationRequest(path, options) {
+        app.mutations++;
+        app.refreshToken++;
+        try {
+          return await apiRequest(path, options);
+        } finally {
+          app.mutations--;
+        }
       }
 
       function setConnection(ok, message) {
@@ -1770,7 +1875,8 @@
           var dependencies = (point.depends_on || []).join(", ");
           var searchable = [
             point.id, point.name, point.category, point.database_type,
-            point.remark, point.logic, dependencies
+            point.remark, point.logic, dependencies,
+            Object.values(point.address || {}).join(" ")
           ].join(" ").toLowerCase();
           var note = "";
           if (point.remark) {
@@ -1788,6 +1894,9 @@
           var writeAction = point.writable
             ? '<button class="btn btn-small write-point" type="button" data-point="' + escapeHTML(point.id) + '">写入</button>'
             : '<span class="quality">只读</span>';
+          var deleteAction = point.custom
+            ? '<button class="btn btn-small btn-danger delete-point" type="button" data-point="' + escapeHTML(point.id) + '">删除</button>'
+            : "";
           return '<tr data-point-row data-search="' + escapeHTML(searchable) + '" data-category="' + escapeHTML(point.category || "未分类") + '">' +
             '<td><div class="point-name">' + escapeHTML(point.name) + '</div><div class="point-id">' + escapeHTML(point.id) +
               ' · ' + escapeHTML(point.database_type || point.type) + '</div><span class="point-category">' + escapeHTML(point.category || "未分类") + "</span></td>" +
@@ -1795,15 +1904,16 @@
             '<td><div class="value-editor">' + pointEditor(point) + writeAction + "</div></td>" +
             '<td>' + escapeHTML(point.unit || "—") + "</td>" +
             '<td><div class="point-note">' + note + "</div></td>" +
+            '<td><div class="point-row-actions"><button class="btn btn-small edit-point" type="button" data-point="' + escapeHTML(point.id) + '">编辑</button>' + deleteAction + "</div></td>" +
           "</tr>";
         }).join("");
         if (!rows) {
-          rows = '<tr><td colspan="5" style="padding:34px;text-align:center;color:var(--muted)">当前设备尚无点位，请点击“新增点位”创建。</td></tr>';
+          rows = '<tr><td colspan="6" style="padding:34px;text-align:center;color:var(--muted)">当前设备尚无点位，请点击“新增点位”创建。</td></tr>';
         }
         elements.deviceDetail.innerHTML =
           '<div class="device-hero">' +
             "<div><h2>" + escapeHTML(device.name) + "</h2>" +
-              '<p class="device-description">' + escapeHTML(device.description || "运行时模拟设备，可通过 Web API 进行状态和点位调试。") + "</p>" +
+              '<p class="device-description">' + escapeHTML(device.description || "自定义模拟设备，可通过 Web API 进行状态和点位调试。") + "</p>" +
               "</div>" +
             '<div class="hero-status"><span class="status-dot ' + status.tone + '"></span>' + escapeHTML(status.label) + "</div>" +
           "</div>" +
@@ -1816,20 +1926,20 @@
           '<div class="device-overview-actions">' +
             '<button id="open-device-settings" class="btn" type="button">设备设置</button>' +
             '<button id="open-point-dialog" class="btn btn-primary" type="button">＋ 新增点位</button>' +
-            '<span class="runtime-label">运行时配置</span>' +
+            '<span class="runtime-label">' + (app.storageEnabled ? "SQLite 已保存" : "仅本次运行") + '</span>' +
           "</div>" +
           '<div class="section-title"><div><h3>设备点位</h3><span>字段标识 · 数据质量 · 当前值 · 属性说明</span></div></div>' +
           (device.mode === "auto" ? '<div class="mode-note">当前为 auto：系统会持续更新自动点位；只有标记为“允许写入”的点位可从页面修改。</div>' : "") +
           '<div class="point-toolbar"><input id="point-search" class="input" type="search" placeholder="搜索字段名、中文名称、备注或公式">' +
             '<select id="point-category" class="select">' + categoryOptions + '</select><span id="point-filter-count" class="point-filter-count"></span></div>' +
-          '<div class="table-wrap"><table><thead><tr><th>字段</th><th>质量</th><th>当前值 / 写入</th><th>单位</th><th>备注 / 属性逻辑</th></tr></thead><tbody>' +
+          '<div class="table-wrap"><table><thead><tr><th>字段</th><th>质量</th><th>当前值 / 写入</th><th>单位</th><th>备注 / 属性逻辑</th><th>配置</th></tr></thead><tbody>' +
             rows + "</tbody></table></div>";
         filterPointRows();
       }
 
       function renderEvents() {
         var deviceEvents = app.state.events.filter(function (event) {
-          return ["point_write", "device_state", "device_create", "point_create", "scenario"].indexOf(event.type) !== -1;
+          return ["point_write", "device_state", "device_create", "point_create", "point_update", "point_delete", "scenario"].indexOf(event.type) !== -1;
         });
         if (!deviceEvents.length) {
           elements.eventBody.innerHTML = '<tr><td colspan="4" style="color:var(--muted);padding:24px;text-align:center">暂无设备操作事件</td></tr>';
@@ -1860,7 +1970,13 @@
         }
         app.loading = true;
         try {
-          app.state = await apiRequest("/api/v1/state?events=50");
+          var initial = await Promise.all([
+            apiRequest("/api/v1/state?events=50"),
+            apiRequest("/api/v1/config")
+          ]);
+          app.state = initial[0];
+          app.storageEnabled = Boolean(initial[1].storage && initial[1].storage.enabled);
+          elements.storageLabel.textContent = app.storageEnabled ? "SQLite 本地保存" : "仅本次运行";
           app.selectedDeviceID = app.selectedDeviceID || (app.state.devices[0] && app.state.devices[0].id);
           renderAll();
           setConnection(true, "实时连接");
@@ -1872,15 +1988,29 @@
         }
       }
 
-      async function refreshState(showMessage) {
-        if (app.loading) {
+      async function refreshState(showMessage, force) {
+        if (app.loading || app.mutations) {
+          if (showMessage || force) {
+            app.refreshQueued = true;
+          }
           return;
         }
         app.loading = true;
+        var token = ++app.refreshToken;
         try {
-          app.state = await apiRequest("/api/v1/state?events=50");
+          var nextState = await apiRequest("/api/v1/state?events=50");
+          if (token !== app.refreshToken) {
+            return;
+          }
+          app.state = nextState;
+          if (app.pendingDeviceID && app.state.devices.some(function (device) { return device.id === app.pendingDeviceID; })) {
+            app.selectedDeviceID = app.pendingDeviceID;
+            app.pendingDeviceID = null;
+          }
           if (!selectedDevice() && app.state.devices.length) {
-            app.selectedDeviceID = app.state.devices[0].id;
+            if (!app.pendingDeviceID) {
+              app.selectedDeviceID = app.state.devices[0].id;
+            }
           }
           renderAll();
           setConnection(true, "实时连接");
@@ -1894,6 +2024,10 @@
           }
         } finally {
           app.loading = false;
+          if (app.refreshQueued && !app.mutations) {
+            app.refreshQueued = false;
+            window.setTimeout(function () { refreshState(false, true); }, 0);
+          }
         }
       }
 
@@ -1917,13 +2051,94 @@
         openDialog(elements.deviceSettingsDialog);
       }
 
-      function updatePointTypeFields() {
+      function allowedModbusAreas(type) {
+        if (type === "float") {
+          return ["HR", "IR"];
+        }
+        if (type === "integer") {
+          return ["HR", "IR", "COIL", "DI"];
+        }
+        if (type === "boolean") {
+          return ["COIL", "DI"];
+        }
+        return [];
+      }
+
+      function parseModbusAddress(value) {
+        var match = String(value || "").trim().match(/(COIL|DI|IR|HR)\s*(\d+)(?:\s*[×xX]\s*([+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?))?\s*$/i);
+        if (!match) {
+          return null;
+        }
+        var offset = Number(match[2]);
+        var scale = match[3] == null ? 1 : Number(match[3]);
+        if (!Number.isInteger(offset) || offset < 0 || offset > 65535 || !Number.isFinite(scale) || scale <= 0) {
+          return null;
+        }
+        return {area: match[1].toUpperCase(), offset: offset, scale: scale};
+      }
+
+      function updateModbusPreview(markDirty) {
+        if (markDirty) {
+          app.modbusAddressDirty = true;
+        }
+        var type = document.getElementById("create-point-type").value;
+        var allowed = allowedModbusAreas(type);
+        var areaInput = document.getElementById("point-modbus-area");
+        Array.prototype.forEach.call(areaInput.options, function (option) {
+          if (!option.value) {
+            return;
+          }
+          var compatible = allowed.indexOf(option.value) !== -1;
+          option.disabled = !compatible;
+          option.hidden = !compatible;
+        });
+        if (areaInput.value && allowed.indexOf(areaInput.value) === -1) {
+          areaInput.value = "";
+          app.modbusAddressDirty = true;
+        }
+        var area = areaInput.value;
+        var meta = modbusAreas[area];
+        var offsetInput = document.getElementById("point-modbus-offset");
+        var scaleInput = document.getElementById("point-modbus-scale");
+        offsetInput.disabled = !meta;
+        scaleInput.disabled = !meta || !meta.register;
+        if (!meta) {
+          document.getElementById("point-modbus-logical").textContent = "逻辑地址：未配置";
+          document.getElementById("point-modbus-functions").textContent = "功能码：未配置";
+          document.getElementById("point-modbus-access").textContent = type === "string" ? "字符串点位不支持 Modbus 映射" : "请选择与数据类型匹配的数据区";
+          return;
+        }
+        if (offsetInput.value === "") {
+          offsetInput.value = "0";
+        }
+        if (!meta.register) {
+          scaleInput.value = "1";
+        } else if (scaleInput.value === "") {
+          scaleInput.value = "1";
+        }
+        var offset = Number(offsetInput.value);
+        var validOffset = Number.isInteger(offset) && offset >= 0 && offset <= 65535;
+        var scale = Number(scaleInput.value);
+        var validScale = !meta.register || Number.isFinite(scale) && scale > 0;
+        document.getElementById("point-modbus-logical").textContent = validOffset
+          ? "逻辑地址：" + String(meta.base + offset).padStart(5, "0") + " · " + area + offset
+          : "逻辑地址：偏移应为 0…65535";
+        document.getElementById("point-modbus-functions").textContent = "功能码：" + meta.functions;
+        document.getElementById("point-modbus-access").textContent = !validScale
+          ? "缩放必须是大于 0 的数字"
+          : (!meta.writable ? "该数据区只读；写入属性仅影响其他协议" : (document.getElementById("create-point-writable").checked ? "当前点位允许 Modbus 写入" : "当前点位未启用写入权限"));
+      }
+
+      function updatePointTypeFields(markModbusDirty) {
         var type = document.getElementById("create-point-type").value;
         var numeric = type === "float" || type === "integer";
         var value = document.getElementById("create-point-value");
         document.getElementById("create-point-min").disabled = !numeric;
         document.getElementById("create-point-max").disabled = !numeric;
         document.getElementById("create-point-auto").disabled = !numeric;
+        if (!numeric) {
+          document.getElementById("create-point-auto").checked = false;
+        }
         value.placeholder = type === "boolean" ? "true 或 false" : (type === "string" ? "文本值" : "0");
         if (type === "boolean" && value.value !== "true" && value.value !== "false") {
           value.value = "false";
@@ -1931,9 +2146,34 @@
         if (numeric && !Number.isFinite(Number(value.value))) {
           value.value = "0";
         }
-        if (type === "string" && value.value === "false") {
+        if (type === "string" && value.value === "false" && markModbusDirty) {
           value.value = "";
         }
+        updateModbusPreview(Boolean(markModbusDirty));
+      }
+
+      function resetPointDialog(device) {
+        elements.createPointForm.reset();
+        app.editingDeviceID = device.id;
+        app.editingPointID = null;
+        app.editingPointType = null;
+        app.editingPointAddress = {};
+        app.modbusAddressDirty = false;
+        document.getElementById("point-dialog-title").textContent = "新增自定义设备点位";
+        document.getElementById("point-device-label").textContent = device.name + " · " + device.id;
+        document.getElementById("create-point-id").disabled = false;
+        document.getElementById("create-point-type").disabled = false;
+        document.getElementById("create-point-writable").checked = true;
+        document.getElementById("create-point-auto").checked = false;
+        document.getElementById("point-modbus-area").value = "";
+        document.getElementById("point-modbus-offset").value = "";
+        document.getElementById("point-modbus-scale").value = "1";
+        ["s7", "opcua", "mqtt", "http"].forEach(function (protocol) {
+          document.getElementById("point-address-" + protocol).value = "";
+        });
+        elements.deletePointButton.hidden = true;
+        elements.pointSubmitButton.textContent = "创建点位";
+        updatePointTypeFields(false);
       }
 
       function openCreatePointDialog() {
@@ -1942,9 +2182,49 @@
           toast("请先选择设备", true);
           return;
         }
-        elements.createPointForm.reset();
-        document.getElementById("point-device-label").textContent = device.name + " · " + device.id;
-        updatePointTypeFields();
+        resetPointDialog(device);
+        openDialog(elements.createPointDialog);
+      }
+
+      function openEditPointDialog(pointID) {
+        var device = selectedDevice();
+        var point = device && device.points.find(function (item) { return item.id === pointID; });
+        if (!point) {
+          toast("未找到点位", true);
+          return;
+        }
+        resetPointDialog(device);
+        app.editingPointID = point.id;
+        app.editingPointType = point.type;
+        app.editingPointAddress = Object.assign({}, point.address || {});
+        document.getElementById("point-dialog-title").textContent = "编辑设备点位";
+        document.getElementById("point-device-label").textContent = device.name + " · " + point.id + (point.custom ? " · 自定义点位" : " · 内置点位");
+        document.getElementById("create-point-id").value = point.id;
+        document.getElementById("create-point-id").disabled = true;
+        document.getElementById("create-point-name").value = point.name || "";
+        document.getElementById("create-point-category").value = point.category || "";
+        document.getElementById("create-point-type").value = point.type;
+        document.getElementById("create-point-type").disabled = !point.custom;
+        document.getElementById("create-point-value").value = point.value == null ? "" : String(point.value);
+        document.getElementById("create-point-unit").value = point.unit || "";
+        document.getElementById("create-point-min").value = point.min == null ? "" : point.min;
+        document.getElementById("create-point-max").value = point.max == null ? "" : point.max;
+        document.getElementById("create-point-remark").value = point.remark || "";
+        document.getElementById("create-point-writable").checked = Boolean(point.writable);
+        document.getElementById("create-point-auto").checked = Boolean(point.auto);
+        ["s7", "opcua", "mqtt", "http"].forEach(function (protocol) {
+          document.getElementById("point-address-" + protocol).value = app.editingPointAddress[protocol] || "";
+        });
+        var modbus = parseModbusAddress(app.editingPointAddress.modbus);
+        if (modbus) {
+          document.getElementById("point-modbus-area").value = modbus.area;
+          document.getElementById("point-modbus-offset").value = modbus.offset;
+          document.getElementById("point-modbus-scale").value = modbus.scale;
+        }
+        elements.deletePointButton.hidden = !point.custom;
+        elements.pointSubmitButton.textContent = "保存修改";
+        updatePointTypeFields(false);
+        app.modbusAddressDirty = false;
         openDialog(elements.createPointDialog);
       }
 
@@ -1961,13 +2241,13 @@
         };
         setFormSubmitting(elements.deviceSettingsForm, true);
         try {
-          await apiRequest("/api/v1/devices/" + encodeURIComponent(device.id), {
+          await mutationRequest("/api/v1/devices/" + encodeURIComponent(device.id), {
             method: "PATCH",
             body: JSON.stringify(payload)
           });
           closeDialog(elements.deviceSettingsDialog);
           toast(device.name + " 配置已应用");
-          await refreshState(false);
+          await refreshState(false, true);
         } catch (error) {
           showRequestError("配置失败", error);
         } finally {
@@ -1987,18 +2267,19 @@
         };
         setFormSubmitting(elements.createDeviceForm, true);
         try {
-          var result = await apiRequest("/api/v1/devices", {
+          var result = await mutationRequest("/api/v1/devices", {
             method: "POST",
             body: JSON.stringify(payload)
           });
           app.selectedDeviceID = result.device.id;
+          app.pendingDeviceID = result.device.id;
           app.deviceQuery = "";
           elements.deviceSearch.value = "";
           closeDialog(elements.createDeviceDialog);
           elements.createDeviceForm.reset();
           document.getElementById("create-device-enabled").checked = true;
           toast(result.device.name + " 已创建，可继续新增点位");
-          await refreshState(false);
+          await refreshState(false, true);
         } catch (error) {
           showRequestError("创建设备失败", error);
         } finally {
@@ -2006,62 +2287,144 @@
         }
       }
 
-      async function createPoint(event) {
-        event.preventDefault();
-        var device = selectedDevice();
-        if (!device) {
-          return;
+      function pointAddressPayload(device, pointID, writable) {
+        var address = Object.assign({}, app.editingPointAddress || {});
+        ["s7", "opcua", "mqtt", "http"].forEach(function (protocol) {
+          var value = document.getElementById("point-address-" + protocol).value.trim();
+          if (value) {
+            address[protocol] = value;
+          } else {
+            delete address[protocol];
+          }
+        });
+        if (!app.editingPointID) {
+          address.opcua = address.opcua || "ns=2;s=" + pointID;
+          address.mqtt = address.mqtt || "telemetry." + pointID + (writable ? " / command." + pointID : "");
+          address.http = address.http || "telemetry." + pointID + (writable ? " / control." + pointID : "");
         }
+        var area = document.getElementById("point-modbus-area").value;
+        if (!area) {
+          if (app.modbusAddressDirty) {
+            delete address.modbus;
+          }
+          return address;
+        }
+        var meta = modbusAreas[area];
+        var type = document.getElementById("create-point-type").value;
+        var offset = Number(document.getElementById("point-modbus-offset").value);
+        var scaleRaw = document.getElementById("point-modbus-scale").value.trim() || "1";
+        var scale = Number(scaleRaw);
+        if (!meta || allowedModbusAreas(type).indexOf(area) === -1) {
+          throw new Error("Modbus 数据区与点位类型不匹配");
+        }
+        if (!Number.isInteger(offset) || offset < 0 || offset > 65535) {
+          throw new Error("Modbus 零基偏移必须是 0…65535 的整数");
+        }
+        if (meta.register && (!Number.isFinite(scale) || scale <= 0)) {
+          throw new Error("Modbus 缩放必须是大于 0 的数字");
+        }
+        var suffix = meta.register && scale !== 1 ? " ×" + scaleRaw : "";
+        address.modbus = String(meta.base + offset).padStart(5, "0") + " / " + area + offset + suffix;
+        return address;
+      }
+
+      function pointFormPayload(device) {
         var type = document.getElementById("create-point-type").value;
         var numeric = type === "float" || type === "integer";
         var minRaw = document.getElementById("create-point-min").value;
         var maxRaw = document.getElementById("create-point-max").value;
-        var addressValue = document.getElementById("create-point-address-value").value.trim();
-        var address = {};
-        if (addressValue) {
-          address[document.getElementById("create-point-address-protocol").value] = addressValue;
+        var pointID = document.getElementById("create-point-id").value.trim();
+        var writable = document.getElementById("create-point-writable").checked;
+        var payload = {
+          id: pointID,
+          name: document.getElementById("create-point-name").value.trim(),
+          category: document.getElementById("create-point-category").value.trim(),
+          type: type,
+          value: parsePointValue(type, document.getElementById("create-point-value").value),
+          unit: document.getElementById("create-point-unit").value.trim(),
+          writable: writable,
+          auto: numeric && document.getElementById("create-point-auto").checked,
+          address: pointAddressPayload(device, pointID, writable),
+          min: null,
+          max: null,
+          remark: document.getElementById("create-point-remark").value.trim()
+        };
+        if (app.editingPointID && type !== app.editingPointType) {
+          payload.database_type = {float: "numeric", integer: "integer", boolean: "boolean", string: "text"}[type];
+        }
+        if (numeric && minRaw !== "") {
+          payload.min = Number(minRaw);
+        }
+        if (numeric && maxRaw !== "") {
+          payload.max = Number(maxRaw);
+        }
+        if (payload.min != null && !Number.isFinite(payload.min) || payload.max != null && !Number.isFinite(payload.max)) {
+          throw new Error("最小值和最大值必须是有效数字");
+        }
+        if (payload.min != null && payload.max != null && payload.min > payload.max) {
+          throw new Error("最小值不能大于最大值");
+        }
+        return payload;
+      }
+
+      async function savePoint(event) {
+        event.preventDefault();
+        var device = app.state && app.state.devices.find(function (item) { return item.id === app.editingDeviceID; });
+        if (!device) {
+          return;
         }
         var payload;
         try {
-          payload = {
-            id: document.getElementById("create-point-id").value.trim(),
-            name: document.getElementById("create-point-name").value.trim(),
-            category: document.getElementById("create-point-category").value.trim(),
-            type: type,
-            value: parsePointValue(type, document.getElementById("create-point-value").value),
-            unit: document.getElementById("create-point-unit").value.trim(),
-            writable: document.getElementById("create-point-writable").checked,
-            auto: numeric && document.getElementById("create-point-auto").checked,
-            address: address,
-            remark: document.getElementById("create-point-remark").value.trim()
-          };
-          if (numeric && minRaw !== "") {
-            payload.min = Number(minRaw);
-          }
-          if (numeric && maxRaw !== "") {
-            payload.max = Number(maxRaw);
-          }
-          if (payload.min != null && payload.max != null && payload.min > payload.max) {
-            throw new Error("最小值不能大于最大值");
-          }
+          payload = pointFormPayload(device);
         } catch (error) {
           toast(error.message, true);
           return;
         }
+        var editingPointID = app.editingPointID;
+        var path = "/api/v1/devices/" + encodeURIComponent(device.id) + "/points";
+        if (editingPointID) {
+          path += "/" + encodeURIComponent(editingPointID);
+        }
         setFormSubmitting(elements.createPointForm, true);
         try {
-          var result = await apiRequest("/api/v1/devices/" + encodeURIComponent(device.id) + "/points", {
-            method: "POST",
+          var result = await mutationRequest(path, {
+            method: editingPointID ? "PUT" : "POST",
             body: JSON.stringify(payload)
           });
+          app.pendingDeviceID = device.id;
           closeDialog(elements.createPointDialog);
-          elements.createPointForm.reset();
-          toast(result.point.name + " 已加入 " + device.name);
-          await refreshState(false);
+          toast((result.point && result.point.name || payload.name) + (editingPointID ? " 已保存" : " 已加入 " + device.name));
+          await refreshState(false, true);
         } catch (error) {
-          showRequestError("创建点位失败", error);
+          showRequestError(editingPointID ? "保存点位失败" : "创建点位失败", error);
         } finally {
           setFormSubmitting(elements.createPointForm, false);
+        }
+      }
+
+      async function deletePoint(pointID, deviceID) {
+        var targetDeviceID = deviceID || app.editingDeviceID || app.selectedDeviceID;
+        var device = app.state && app.state.devices.find(function (item) { return item.id === targetDeviceID; });
+        var point = device && device.points.find(function (item) { return item.id === pointID; });
+        if (!point || !point.custom) {
+          toast("只有自定义点位可以删除", true);
+          return;
+        }
+        if (!window.confirm("确定删除自定义点位“" + point.name + "”？\n删除后协议客户端将无法读取该点位。")) {
+          return;
+        }
+        elements.deletePointButton.disabled = true;
+        try {
+          await mutationRequest("/api/v1/devices/" + encodeURIComponent(device.id) + "/points/" + encodeURIComponent(point.id), {method: "DELETE"});
+          closeDialog(elements.createPointDialog);
+          app.editingPointID = null;
+          app.pendingDeviceID = device.id;
+          toast(point.name + " 已删除");
+          await refreshState(false, true);
+        } catch (error) {
+          showRequestError("删除点位失败", error);
+        } finally {
+          elements.deletePointButton.disabled = false;
         }
       }
 
@@ -2096,12 +2459,12 @@
         }
         button.disabled = true;
         try {
-          await apiRequest("/api/v1/devices/" + encodeURIComponent(device.id) + "/points/" + encodeURIComponent(pointID), {
+          await mutationRequest("/api/v1/devices/" + encodeURIComponent(device.id) + "/points/" + encodeURIComponent(pointID), {
             method: "POST",
             body: JSON.stringify({value: value})
           });
           toast(point.name + " 已写入 " + String(value));
-          await refreshState(false);
+          await refreshState(false, true);
         } catch (error) {
           showRequestError("写入失败", error);
         } finally {
@@ -2112,12 +2475,12 @@
       async function applyScenario() {
         var name = elements.scenarioSelect.value;
         try {
-          await apiRequest("/api/v1/scenarios", {
+          await mutationRequest("/api/v1/scenarios", {
             method: "POST",
             body: JSON.stringify({name: name})
           });
           toast("已切换到“" + scenarioLabel(name) + "”");
-          await refreshState(false);
+          await refreshState(false, true);
         } catch (error) {
           showRequestError("场景切换失败", error);
         }
@@ -2142,6 +2505,16 @@
         var writeButton = event.target.closest(".write-point");
         if (writeButton) {
           writePoint(writeButton);
+          return;
+        }
+        var editButton = event.target.closest(".edit-point");
+        if (editButton) {
+          openEditPointDialog(editButton.getAttribute("data-point"));
+          return;
+        }
+        var deleteButton = event.target.closest(".delete-point");
+        if (deleteButton) {
+          deletePoint(deleteButton.getAttribute("data-point"), app.selectedDeviceID);
           return;
         }
         if (event.target.closest("#open-device-settings")) {
@@ -2175,8 +2548,18 @@
       });
       elements.createDeviceForm.addEventListener("submit", createDevice);
       elements.deviceSettingsForm.addEventListener("submit", applyDeviceConfig);
-      elements.createPointForm.addEventListener("submit", createPoint);
-      document.getElementById("create-point-type").addEventListener("change", updatePointTypeFields);
+      elements.createPointForm.addEventListener("submit", savePoint);
+      document.getElementById("create-point-type").addEventListener("change", function () { updatePointTypeFields(true); });
+      document.getElementById("create-point-writable").addEventListener("change", function () { updateModbusPreview(false); });
+      ["point-modbus-area", "point-modbus-offset", "point-modbus-scale"].forEach(function (id) {
+        document.getElementById(id).addEventListener("input", function () { updateModbusPreview(true); });
+        document.getElementById(id).addEventListener("change", function () { updateModbusPreview(true); });
+      });
+      elements.deletePointButton.addEventListener("click", function () {
+        if (app.editingPointID) {
+          deletePoint(app.editingPointID, app.editingDeviceID);
+        }
+      });
 
       document.querySelectorAll("[data-close-dialog]").forEach(function (button) {
         button.addEventListener("click", function () {
@@ -2197,7 +2580,8 @@
       window.setInterval(function () {
         var active = document.activeElement;
         var editing = active && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName);
-        if (!document.hidden && !editing) {
+        var dialogOpen = document.querySelector(".operation-dialog[open]");
+        if (!document.hidden && !editing && !dialogOpen && !app.mutations) {
           refreshState(false);
         }
       }, 2000);

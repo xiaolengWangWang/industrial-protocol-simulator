@@ -8,6 +8,8 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -170,6 +172,18 @@ func TestWebLoginRequiredAndMQTTCredentials(t *testing.T) {
 	requestJSON(t, client, http.MethodGet, server.URL+"/api/v1/health", nil, http.StatusUnauthorized)
 }
 
+func TestDashboardLiteralDOMReferencesExist(t *testing.T) {
+	ids := map[string]bool{}
+	for _, match := range regexp.MustCompile(`\bid="([^"]+)"`).FindAllStringSubmatch(dashboardHTML, -1) {
+		ids[match[1]] = true
+	}
+	for _, match := range regexp.MustCompile(`getElementById\("([^"]+)"\)`).FindAllStringSubmatch(dashboardHTML, -1) {
+		if !ids[match[1]] {
+			t.Errorf("dashboard JavaScript references missing DOM id %q", match[1])
+		}
+	}
+}
+
 func TestWebDashboardAndRuntimeAPI(t *testing.T) {
 	server, store := newWebTestServer(t)
 	client := loginWebTestClient(t, server)
@@ -208,7 +222,27 @@ func TestWebDashboardAndRuntimeAPI(t *testing.T) {
 		"create-device-dialog",
 		"device-settings-dialog",
 		"create-point-dialog",
-		"运行时创建",
+		"point-dialog-title",
+		"编辑设备点位",
+		"edit-point",
+		"delete-point",
+		"Modbus 数据区",
+		"point-modbus-area",
+		"point-modbus-offset",
+		"point-modbus-scale",
+		"逻辑地址：",
+		"功能码：",
+		"point-address-s7",
+		"point-address-opcua",
+		"point-address-mqtt",
+		"point-address-http",
+		"method: editingPointID ? \"PUT\" : \"POST\"",
+		"method: \"DELETE\"",
+		"window.confirm",
+		"mutationRequest",
+		"refreshToken",
+		".operation-dialog[open]",
+		"本地持久化",
 		"退出登录",
 		"登录会话",
 		"/api/v1/devices",
@@ -225,6 +259,8 @@ func TestWebDashboardAndRuntimeAPI(t *testing.T) {
 		"HTTP / REST 调试控制台",
 		"协议运行事件",
 		"device-config-form",
+		"create-point-address-protocol",
+		"create-point-address-value",
 		"API Token",
 		"X-API-Token",
 	} {
@@ -308,12 +344,12 @@ func TestWebDashboardAndRuntimeAPI(t *testing.T) {
 		if detailResponse.StatusCode != http.StatusOK {
 			t.Fatalf("%s status=%d", detail.path, detailResponse.StatusCode)
 		}
-		for _, expected := range []string{"协议工作台", detail.marker, "font-size: 15px;", "#061a33", "Discrete Input · FC02", "功能码 / 权限", "导出 CSV", "-points.csv", "遥测 Topic", "命令 Topic", "QoS 0 · Retain false", "单点 · point/value", "批量 · values", "mosquitto_sub", "mosquitto_pub", "telemetry.aligntime", "telemetry.m_002t_1", "telemetry.m_002t_5", "$MQTT_USERNAME", "HTTP API 测试工作台", "API 测试用例", "运行只读检查", "/api/v1/state?events=10", "/api/v1/devices/heating-station/points/m_026t_1", "HTTP 批量控制", "network-fault", "测试通过", "MQTT 账号与密码", "账号（Username）", "密码（Password）", "账号与密码已显示", "登录后直接显示", "此凭据仅用于 MQTT Broker", "/api/v1/mqtt-credentials", "mqtt-username", "mqtt-password", "$IOT_SIM_WEB_USERNAME", "登录会话已生效", "iot-simulator.cookies", "退出登录", "copy-protocol-endpoint", "connection-copy", "每个参数均可一键复制", "aria-current", "请求历史", "高影响", "HTTP 遥测将暂时返回 503"} {
+		for _, expected := range []string{"协议工作台", detail.marker, "font-size: 15px;", "#061a33", "Discrete Input · FC02", "数据区", "逻辑地址", "缩放", "功能码", "DB", "区域", "字节 / 位偏移", "NodeId", "ObjectReference", "FC", "Topic / 字段", "方向", "字段路径", "访问", "headersForProtocol()].concat(rows.map(rowValues))", "导出 CSV", "device.id + \"-\" + protocolKey + \"-points.csv\"", "遥测 Topic", "命令 Topic", "QoS 0 · Retain false", "单点 · point/value", "批量 · values", "mosquitto_sub", "mosquitto_pub", "telemetry.aligntime", "telemetry.m_002t_1", "telemetry.m_002t_5", "$MQTT_USERNAME", "HTTP API 测试工作台", "API 测试用例", "运行只读检查", "/api/v1/state?events=10", "path: \"/api/v1/devices/heating-station\"", "path: \"/api/v1/devices/heating-station/points/m_026t_1\"", "HTTP 批量控制", "network-fault", "测试通过", "MQTT 账号与密码", "账号（Username）", "密码（Password）", "账号与密码已显示", "登录后直接显示", "此凭据仅用于 MQTT Broker", "/api/v1/mqtt-credentials", "mqtt-username", "mqtt-password", "$IOT_SIM_WEB_USERNAME", "登录会话已生效", "iot-simulator.cookies", "退出登录", "copy-protocol-endpoint", "connection-copy", "每个参数均可一键复制", "aria-current", "请求历史", "高影响", "HTTP 遥测将暂时返回 503", "protocol-device-select", "mapping-count", "fetchJSON(\"/api/v1/devices\")", "encodeURIComponent(deviceID)", "localStorage.getItem(rememberedDeviceKey)", "当前设备没有可用的协议点位", "仅地址映射元数据；原始协议未暴露", "未暴露，不生成客户端连接或写入命令", "HTTP 设备 REST", "请求路径跟随当前设备", "设备点位资源", "replaceDeviceOptions", "}, 2000);", "}, 5000);"} {
 			if !strings.Contains(string(detailPage), expected) {
 				t.Fatalf("%s missing %q", detail.path, expected)
 			}
 		}
-		for _, unexpected := range []string{"X-API-Token", "IOT_SIM_API_TOKEN", "http-token", "http-use-token", "密码默认掩码显示"} {
+		for _, unexpected := range []string{"X-API-Token", "IOT_SIM_API_TOKEN", "http-token", "http-use-token", "密码默认掩码显示", "const headers = [\"点位标识\""} {
 			if strings.Contains(string(detailPage), unexpected) {
 				t.Fatalf("%s unexpectedly contains legacy auth %q", detail.path, unexpected)
 			}
@@ -360,6 +396,13 @@ func TestWebDashboardAndRuntimeAPI(t *testing.T) {
 	}
 	if runtimeConfig["public_host"] == "" {
 		t.Fatalf("config public_host=%v", runtimeConfig["public_host"])
+	}
+	storage, ok := runtimeConfig["storage"].(map[string]any)
+	if !ok || storage["type"] != "sqlite" || storage["enabled"] != false {
+		t.Fatalf("config storage=%v", runtimeConfig["storage"])
+	}
+	if _, exposed := runtimeConfig["database_file"]; exposed {
+		t.Fatal("config API exposed database_file")
 	}
 
 	deviceAPI := requestJSON(t, client, http.MethodGet, server.URL+"/api/v1/devices/"+heatingStationDeviceID, nil, http.StatusOK)
@@ -425,13 +468,23 @@ func TestWebDashboardAndRuntimeAPI(t *testing.T) {
 	createdDevice := requestJSON(t, client, http.MethodPost, server.URL+"/api/v1/devices", map[string]any{
 		"id":          "custom-boiler-11",
 		"name":        "自定义锅炉房",
-		"protocol":    "http",
+		"protocol":    "modbus",
 		"description": "通过操作弹窗创建",
+		"endpoint":    "tcp://192.0.2.10:1502",
 		"enabled":     true,
 	}, http.StatusCreated)
 	createdDeviceBody, ok := createdDevice["device"].(map[string]any)
-	if !ok || createdDeviceBody["id"] != "custom-boiler-11" || createdDeviceBody["mode"] != "auto" {
+	if !ok || createdDeviceBody["id"] != "custom-boiler-11" || createdDeviceBody["mode"] != "auto" || createdDeviceBody["endpoint"] != "tcp://192.0.2.10:1502" {
 		t.Fatalf("unexpected created device: %v", createdDevice)
+	}
+	createdEndpoints, ok := createdDeviceBody["endpoints"].(map[string]any)
+	if !ok || createdEndpoints["modbus"] != "tcp://192.0.2.10:1502" || createdEndpoints["http"] != "http://127.0.0.1:18082/api/v1/devices/custom-boiler-11" {
+		t.Fatalf("unexpected created device endpoints: %v", createdDeviceBody["endpoints"])
+	}
+	emptyDevice := requestJSON(t, client, http.MethodGet, server.URL+"/api/v1/devices/custom-boiler-11", nil, http.StatusOK)
+	emptyPoints, ok := emptyDevice["points"].([]any)
+	if !ok || len(emptyPoints) != 0 {
+		t.Fatalf("empty device points=%T/%d", emptyDevice["points"], len(emptyPoints))
 	}
 	createdPoint := requestJSON(t, client, http.MethodPost, server.URL+"/api/v1/devices/custom-boiler-11/points", map[string]any{
 		"id":       "custom_supply_temperature",
@@ -445,7 +498,11 @@ func TestWebDashboardAndRuntimeAPI(t *testing.T) {
 		"min":      0,
 		"max":      100,
 		"address": map[string]string{
-			"mqtt": "telemetry.custom_supply_temperature",
+			"modbus": "40017 / HR16 ×0.1",
+			"s7":     "DB1.DBD84 / REAL",
+			"opcua":  "ns=2;s=custom-boiler-11.custom_supply_temperature",
+			"mqtt":   "telemetry.custom-boiler-11.custom_supply_temperature / command.custom-boiler-11.custom_supply_temperature",
+			"http":   "telemetry.custom_supply_temperature / control.custom_supply_temperature",
 		},
 		"remark": "弹窗创建的自定义点位",
 	}, http.StatusCreated)
@@ -454,7 +511,7 @@ func TestWebDashboardAndRuntimeAPI(t *testing.T) {
 		t.Fatalf("unexpected created point: %v", createdPoint)
 	}
 	createdAddress, ok := createdPointBody["address"].(map[string]any)
-	if !ok || createdAddress["database"] != "custom_supply_temperature" || createdAddress["mqtt"] != "telemetry.custom_supply_temperature" {
+	if !ok || createdAddress["database"] != "custom_supply_temperature" || createdAddress["modbus"] != "40017 / HR16 ×0.1" || createdAddress["s7"] != "DB1.DBD84 / REAL" || createdAddress["opcua"] == "" || createdAddress["mqtt"] == "" || createdAddress["http"] == "" {
 		t.Fatalf("unexpected created point address: %v", createdPointBody["address"])
 	}
 	writtenCustomPoint := requestJSON(t, client, http.MethodPost, server.URL+"/api/v1/devices/custom-boiler-11/points/custom_supply_temperature", map[string]any{
@@ -466,6 +523,45 @@ func TestWebDashboardAndRuntimeAPI(t *testing.T) {
 	requestJSON(t, client, http.MethodPost, server.URL+"/api/v1/devices/custom-boiler-11/points", map[string]any{
 		"id": "custom_supply_temperature", "name": "重复点位", "type": "float", "value": 1,
 	}, http.StatusConflict)
+	editedPoint := requestJSON(t, client, http.MethodPut, server.URL+"/api/v1/devices/custom-boiler-11/points/custom_supply_temperature", map[string]any{
+		"id":            "custom_supply_temperature",
+		"name":          "自定义供温开关",
+		"category":      "自定义",
+		"database_type": "boolean",
+		"type":          "boolean",
+		"value":         true,
+		"writable":      true,
+		"auto":          false,
+		"min":           nil,
+		"max":           nil,
+		"address": map[string]string{
+			"database": "custom_supply_temperature",
+			"modbus":   "00008 / COIL7",
+			"s7":       "DB1.DBX64.7 / BOOL",
+			"opcua":    "ns=2;s=custom-boiler-11.custom_supply_temperature",
+			"mqtt":     "telemetry.custom-boiler-11.custom_supply_temperature / command.custom-boiler-11.custom_supply_temperature",
+			"http":     "telemetry.custom_supply_temperature / control.custom_supply_temperature",
+		},
+		"remark": "弹窗编辑的自定义点位",
+	}, http.StatusOK)
+	editedPointBody, ok := editedPoint["point"].(map[string]any)
+	if !ok || editedPointBody["name"] != "自定义供温开关" || editedPointBody["type"] != "boolean" || editedPointBody["custom"] != true {
+		t.Fatalf("unexpected edited point: %v", editedPoint)
+	}
+	if _, exists := editedPointBody["min"]; exists {
+		t.Fatalf("edited boolean point retained min: %v", editedPointBody)
+	}
+	editedAddress, ok := editedPointBody["address"].(map[string]any)
+	if !ok || editedAddress["database"] != "custom_supply_temperature" || editedAddress["modbus"] != "00008 / COIL7" || editedAddress["s7"] != "DB1.DBX64.7 / BOOL" || editedAddress["opcua"] == "" || editedAddress["mqtt"] == "" || editedAddress["http"] == "" {
+		t.Fatalf("unexpected edited point address: %v", editedPointBody["address"])
+	}
+	requestJSON(t, client, http.MethodDelete, server.URL+"/api/v1/devices/custom-boiler-11/points/custom_supply_temperature", nil, http.StatusOK)
+	deletedPointDevice := requestJSON(t, client, http.MethodGet, server.URL+"/api/v1/devices/custom-boiler-11", nil, http.StatusOK)
+	remainingPoints, ok := deletedPointDevice["points"].([]any)
+	if !ok || len(remainingPoints) != 0 {
+		t.Fatalf("custom point was not deleted: %v", deletedPointDevice["points"])
+	}
+	requestJSON(t, client, http.MethodDelete, server.URL+"/api/v1/devices/"+heatingStationDeviceID+"/points/m_026t_1", nil, http.StatusBadRequest)
 	if snapshot := store.Snapshot(0); len(snapshot.Devices) != 11 {
 		t.Fatalf("device count after custom create=%d", len(snapshot.Devices))
 	}
@@ -547,6 +643,32 @@ func TestWebDashboardAndRuntimeAPI(t *testing.T) {
 				t.Fatalf("%s.%s quality=%s", normalDevice.ID, devicePoint.ID, devicePoint.Quality)
 			}
 		}
+	}
+}
+
+func TestWebPersistenceFailuresReturnServerError(t *testing.T) {
+	cfg := defaultConfig()
+	cfg.DatabaseFile = filepath.Join(t.TempDir(), "simulator.db")
+	store := openSQLiteTestStore(t, cfg)
+	if err := store.db.Close(); err != nil {
+		t.Fatalf("close database: %v", err)
+	}
+	api := &webAPI{cfg: cfg, store: store}
+
+	pointRequest := httptest.NewRequest(http.MethodPost, "/api/v1/devices/heating-station/points/m_026t_1", strings.NewReader(`{"value":61}`))
+	pointRequest.Header.Set("Content-Type", "application/json")
+	pointResponse := httptest.NewRecorder()
+	api.handlePoint(pointResponse, pointRequest, heatingStationDeviceID, "m_026t_1")
+	if pointResponse.Code != http.StatusInternalServerError {
+		t.Fatalf("point persistence status=%d body=%s", pointResponse.Code, pointResponse.Body.String())
+	}
+
+	controlRequest := httptest.NewRequest(http.MethodPost, "/api/v1/http-device/control", strings.NewReader(`{"point":"m_026t_1","value":62}`))
+	controlRequest.Header.Set("Content-Type", "application/json")
+	controlResponse := httptest.NewRecorder()
+	api.handleHTTPDeviceControl(controlResponse, controlRequest)
+	if controlResponse.Code != http.StatusInternalServerError || !strings.Contains(controlResponse.Body.String(), `"error":"persistence_failed"`) {
+		t.Fatalf("control persistence status=%d body=%s", controlResponse.Code, controlResponse.Body.String())
 	}
 }
 

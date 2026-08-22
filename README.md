@@ -6,7 +6,8 @@
 
 - Modbus TCP、S7comm、OPC UA、MQTT、HTTP 和 IEC 61850 点位映射
 - 实时点位、点位配置、控制命令、独立协议输出页和运行日志
-- 可新增、编辑、删除自定义点位，配置会保存到本地文件
+- 桌面端与 Web 端共享同一设备状态，可选择 10 台默认设备或创建自定义设备
+- 内置 SQLite 保存自定义设备、设备状态、点位配置和显式写入值，重启后自动恢复
 - 每个协议页可单独筛选并导出 CSV 点位表
 - Modbus 点位按 Coil、Discrete Input、Input Register、Holding Register 配置偏移、缩放和功能码
 - MQTT Broker 可在 macOS 桌面界面或配置文件中修改
@@ -41,6 +42,10 @@ cd IndustrialProtocolSimulator-Linux-x86_64
 解压后打开 `IndustrialProtocolSimulator.app`。桌面端会自动启动全部本地服务；在“HTTP / Web”页可打开 Web 管理端并查看本次启动凭据。
 
 首次启动如果被 macOS 拦截，请在 Finder 中右键应用并选择“打开”。当前应用使用临时签名，未经过 Apple 公证。
+
+## 数据存储
+
+Windows、Linux 的 `simulator.db` 位于解压目录；macOS 桌面版保存在 `~/Library/Application Support/IndustrialProtocolSimulator/simulator.db`。旧版 `point-definitions.json` 只在首次创建数据库时迁移。
 
 ## 默认端点
 

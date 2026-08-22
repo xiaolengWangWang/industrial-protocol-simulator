@@ -843,11 +843,10 @@ func (store *Store) updateHeatingStationLocked(now time.Time, elapsed time.Durat
 	setStationFloat(points, "m_002tdr", primaryReturn+1, now)
 }
 
-func (store *Store) applyStationCommandAliasesLocked(device *Device, pointID string, value any, now time.Time) {
+func applyStationCommandAliases(device *Device, points map[string]*Point, pointID string, value any, now time.Time) {
 	if device == nil || device.ID != heatingStationDeviceID {
 		return
 	}
-	points := store.points[heatingStationDeviceID]
 	if pointID == "m_plc_control_mode" {
 		if number, err := toFloat(value); err == nil {
 			if number >= 0.5 {

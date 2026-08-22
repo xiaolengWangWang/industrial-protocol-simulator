@@ -18,6 +18,23 @@ struct PointRow: Identifiable {
     let custom: Bool
 }
 
+struct DeviceRow: Identifiable {
+    let id: String
+    let name: String
+    let protocolName: String
+    let description: String
+    let endpoint: String
+    let points: [PointRow]
+}
+
+struct DeviceDraft {
+    var id = ""
+    var name = ""
+    var protocolName = "virtual"
+    var description = ""
+    var endpoint = ""
+}
+
 enum ModbusArea: String, CaseIterable, Identifiable {
     case holding = "HR"
     case input = "IR"
@@ -126,11 +143,14 @@ enum ProtocolKind: String {
 }
 
 enum ProtocolPointCSV {
-    static func make(kind: ProtocolKind, points: [PointRow]) -> String {
-        let headers = ["点位标识", "名称", "分类", "数据类型", "协议地址", "功能码 / 权限", "实时值", "单位", "质量"]
+    static func make(kind: ProtocolKind, points: [PointRow], deviceID: String = "heating-station") -> String {
+        let nativeHeaders = ProtocolNativeMapping.headers(for: kind)
+        let headers = ["点位标识", "名称", "分类", "数据类型", nativeHeaders.primary, nativeHeaders.secondary,
+                       nativeHeaders.access, "实时值", "单位", "质量"]
         let records = points.map { point in
-            [point.id, point.name, point.category, point.type, point.address[kind.addressKey] ?? "",
-             kind.access(for: point), point.value, point.unit, point.quality]
+            let mapping = ProtocolNativeMapping.make(kind: kind, point: point, deviceID: deviceID)
+            return [point.id, point.name, point.category, point.type, mapping.primary, mapping.secondary,
+                    mapping.access, point.value, point.unit, point.quality]
         }
         return "\u{FEFF}" + ([headers] + records).map { $0.map(escape).joined(separator: ",") }.joined(separator: "\r\n") + "\r\n"
     }
@@ -139,6 +159,114 @@ enum ProtocolPointCSV {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         let safe = trimmed.first.map { "=+-@".contains($0) } == true && Double(trimmed) == nil ? "'" + value : value
         return "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+    }
+}
+
+struct ProtocolNativeMapping {
+    let primary: String
+    let secondary: String
+    let access: String
+
+    static func headers(for kind: ProtocolKind) -> (primary: String, secondary: String, access: String) {
+        switch kind {
+        case .modbus: ("数据区", "逻辑地址 / 零基偏移", "功能码 / 权限")
+        case .s7: ("区域 / DB", "地址 / 偏移 / 类型", "访问权限")
+        case .opcua: ("Namespace", "NodeId", "访问级别")
+        case .mqtt: ("遥测 Topic 字段", "命令 Topic 字段", "方向 / 权限")
+        case .http: ("遥测字段", "资源路径 / 控制字段", "方法 / 权限")
+        case .iec61850: ("逻辑节点 / 对象", "ObjectReference", "FC / 权限")
+        }
+    }
+
+    static func make(kind: ProtocolKind, point: PointRow, deviceID: String) -> ProtocolNativeMapping {
+        let address = point.address[kind.addressKey] ?? ""
+        let mapping: ProtocolNativeMapping
+        switch kind {
+        case .modbus: mapping = modbus(address, point: point)
+        case .s7: mapping = s7(address, point: point)
+        case .opcua: mapping = opcua(address, point: point)
+        case .mqtt: mapping = mqtt(address, point: point)
+        case .http: mapping = http(address, point: point, deviceID: deviceID)
+        case .iec61850: mapping = iec61850(address, point: point)
+        }
+        guard deviceID != "heating-station", kind != .http else { return mapping }
+        return ProtocolNativeMapping(primary: mapping.primary, secondary: mapping.secondary,
+                                     access: "未暴露 · 仅映射（\(mapping.access)）")
+    }
+
+    private static func modbus(_ address: String, point: PointRow) -> ProtocolNativeMapping {
+        let parts = split(address)
+        let mapping = parts.last ?? address
+        let token = mapping.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? ""
+        guard let area = ModbusArea.allCases.first(where: { token.uppercased().hasPrefix($0.rawValue) }) else {
+            return ProtocolNativeMapping(primary: "未解析映射", secondary: address, access: ProtocolKind.modbus.access(for: point))
+        }
+        let offset = String(token.dropFirst(area.rawValue.count))
+        let logical = parts.count > 1 ? parts[0] : String(format: "%05d", area.logicalBase + (Int(offset) ?? 0))
+        let scaled = mapping.replacingOccurrences(of: "x", with: "×", options: .caseInsensitive)
+        let scaleParts = scaled.split(separator: "×", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let scale = scaleParts.count == 2 ? "×\(scaleParts[1])" : "×1"
+        return ProtocolNativeMapping(primary: area.title, secondary: "\(logical) · \(area.rawValue)\(offset)\n零基偏移 \(offset) · 缩放 \(scale)",
+                                     access: ProtocolKind.modbus.access(for: point))
+    }
+
+    private static func s7(_ address: String, point: PointRow) -> ProtocolNativeMapping {
+        let parts = split(address)
+        let location = parts.first ?? address
+        let type = parts.count > 1 ? parts[1] : (location.uppercased().contains(".DBX") ? "BOOL" : "REAL")
+        let locationParts = location.split(separator: ".", maxSplits: 1).map(String.init)
+        guard locationParts.count == 2, locationParts[0].uppercased().hasPrefix("DB") else {
+            return ProtocolNativeMapping(primary: "未解析映射", secondary: address, access: ProtocolKind.s7.access(for: point))
+        }
+        let storage = locationParts[1].uppercased()
+        let prefix = ["DBD", "DBW", "DBB", "DBX"].first { storage.hasPrefix($0) } ?? "DB"
+        let area = ["DBD": "双字", "DBW": "字", "DBB": "字节", "DBX": "位"][prefix] ?? "数据块"
+        let offset = String(storage.dropFirst(prefix.count))
+        return ProtocolNativeMapping(primary: "\(area)（\(prefix)）· \(locationParts[0])",
+                                     secondary: "\(location)\n偏移 \(offset) · \(type)", access: ProtocolKind.s7.access(for: point))
+    }
+
+    private static func opcua(_ address: String, point: PointRow) -> ProtocolNativeMapping {
+        let fields = address.split(separator: ";").map(String.init)
+        let namespace = fields.first(where: { $0.lowercased().hasPrefix("ns=") }) ?? "未指定"
+        let nodeID = fields.contains(where: { $0.lowercased().hasPrefix("s=") || $0.lowercased().hasPrefix("i=") }) ? address : "\(address)（映射元数据）"
+        return ProtocolNativeMapping(primary: namespace, secondary: nodeID, access: ProtocolKind.opcua.access(for: point))
+    }
+
+    private static func mqtt(_ address: String, point: PointRow) -> ProtocolNativeMapping {
+        let fields = split(address)
+        let telemetry = fields.first(where: { $0.lowercased().hasPrefix("telemetry.") })
+            ?? (address.isEmpty ? "telemetry.\(point.id)（默认）" : "\(address)（映射元数据）")
+        let command = fields.first(where: { $0.lowercased().hasPrefix("command.") })
+            ?? (point.writable ? "command.\(point.id)（默认）" : "—（只发布）")
+        return ProtocolNativeMapping(primary: telemetry, secondary: command, access: ProtocolKind.mqtt.access(for: point))
+    }
+
+    private static func http(_ address: String, point: PointRow, deviceID: String) -> ProtocolNativeMapping {
+        let fields = split(address)
+        let telemetry = fields.first(where: { $0.lowercased().hasPrefix("telemetry.") }) ?? "telemetry.\(point.id)（默认）"
+        let control = fields.first(where: { $0.lowercased().hasPrefix("control.") })
+            ?? (point.writable ? "control.\(point.id)（默认）" : nil)
+        let writePath = control.map {
+            deviceID == "heating-station" ? "\nPOST /api/v1/http-device/control · \($0)"
+                : "\nPOST /api/v1/devices/\(deviceID)/points/\(point.id) · \($0)"
+        } ?? ""
+        let paths = (deviceID == "heating-station" ? "GET /api/v1/http-device/telemetry" : "GET /api/v1/devices/\(deviceID)") + writePath
+        return ProtocolNativeMapping(primary: telemetry, secondary: paths, access: ProtocolKind.http.access(for: point))
+    }
+
+    private static func iec61850(_ address: String, point: PointRow) -> ProtocolNativeMapping {
+        let reference = address.replacingOccurrences(of: " [MX]", with: "")
+        let halves = reference.split(separator: "/", maxSplits: 1).map(String.init)
+        let objectParts = (halves.count == 2 ? halves[1] : reference).split(separator: ".").map(String.init)
+        let logicalObject = objectParts.prefix(2).joined(separator: " / ")
+        let primary = halves.count == 2 ? "\(halves[0])\n\(logicalObject)" : logicalObject
+        return ProtocolNativeMapping(primary: primary.isEmpty ? "未解析映射" : primary, secondary: reference,
+                                     access: ProtocolKind.iec61850.access(for: point))
+    }
+
+    private static func split(_ address: String) -> [String] {
+        address.components(separatedBy: "/").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }
 }
 
@@ -265,6 +393,8 @@ final class SimulatorModel: ObservableObject {
     @Published var connected = false
     @Published var statusText = "准备启动"
     @Published var deviceName = "一号热力站"
+    @Published var devices: [DeviceRow] = []
+    @Published var selectedDeviceID: String
     @Published var scenario = "normal"
     @Published var points: [PointRow] = []
     @Published var logs: [String] = []
@@ -280,12 +410,15 @@ final class SimulatorModel: ObservableObject {
     private var timer: Timer?
     private var authenticating = false
     private var restartPending = false
+    private var pendingDeviceID: String?
     private let session = URLSession(configuration: .ephemeral)
     private let localSessionSecret = UUID().uuidString + UUID().uuidString
     private let scenarios = ["normal", "high-load", "network-fault", "stale-data"]
+    private static let selectedDeviceKey = "selectedDeviceID"
 
     init() {
         mqttBroker = UserDefaults.standard.string(forKey: "mqttBroker") ?? "tcp://127.0.0.1:1883"
+        selectedDeviceID = UserDefaults.standard.string(forKey: Self.selectedDeviceKey) ?? "heating-station"
     }
 
     func start() {
@@ -340,6 +473,7 @@ final class SimulatorModel: ObservableObject {
         timer?.invalidate(); timer = nil
         pipe?.fileHandleForReading.readabilityHandler = nil
         restartPending = false
+        pendingDeviceID = nil
         if process == nil { running = false; connected = false; statusText = "已停止" }
         else { statusText = "正在停止…"; process?.terminate() }
     }
@@ -359,6 +493,7 @@ final class SimulatorModel: ObservableObject {
             .appendingPathComponent("IndustrialProtocolSimulator", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         config["points_file"] = directory.appendingPathComponent("point-definitions.json").path
+        config["database_file"] = directory.appendingPathComponent("simulator.db").path
         let destination = directory.appendingPathComponent("runtime-config.json")
         try JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted, .sortedKeys]).write(to: destination, options: .atomic)
         return destination
@@ -382,6 +517,7 @@ final class SimulatorModel: ObservableObject {
 
     func restart() {
         restartPending = true
+        pendingDeviceID = nil
         timer?.invalidate(); timer = nil
         if process == nil { restartPending = false; start() }
         else { process?.terminate() }
@@ -411,37 +547,59 @@ final class SimulatorModel: ObservableObject {
             }
             guard let data,
                   let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let devices = root["devices"] as? [[String: Any]], let device = devices.first,
-                  let rawPoints = device["points"] as? [[String: Any]] else { return }
-            let parsed = rawPoints.map { point in
-                let rawAddress = point["address"] as? [String: Any] ?? [:]
-                let address = rawAddress.reduce(into: [String: String]()) { result, item in
-                    if let value = item.value as? String { result[item.key] = value }
-                }
-                return PointRow(
-                    id: point["id"] as? String ?? "",
-                    name: point["name"] as? String ?? "未命名",
-                    category: point["category"] as? String ?? "其他",
-                    type: point["type"] as? String ?? "",
-                    value: Self.format(point["value"]),
-                    unit: point["unit"] as? String ?? "",
-                    quality: point["quality"] as? String ?? "unknown",
-                    writable: point["writable"] as? Bool ?? false,
-                    auto: point["auto"] as? Bool ?? false,
-                    minimum: (point["min"] as? NSNumber)?.doubleValue,
-                    maximum: (point["max"] as? NSNumber)?.doubleValue,
-                    address: address,
-                    custom: point["custom"] as? Bool ?? false
-                )
-            }
+                  let rawDevices = root["devices"] as? [[String: Any]] else { return }
+            let parsed = rawDevices.compactMap(Self.parseDevice)
+            guard !parsed.isEmpty else { return }
             DispatchQueue.main.async {
-                self?.points = parsed
-                self?.deviceName = device["name"] as? String ?? "模拟设备"
-                self?.scenario = root["scenario"] as? String ?? "normal"
-                self?.connected = true
-                self?.statusText = "运行中"
+                guard let self else { return }
+                if let pending = self.pendingDeviceID, !parsed.contains(where: { $0.id == pending }) { return }
+                self.devices = parsed
+                let preferred = self.pendingDeviceID ?? self.selectedDeviceID
+                let selected = parsed.contains { $0.id == preferred } ? preferred
+                    : parsed.first(where: { $0.id == "heating-station" })?.id ?? parsed[0].id
+                self.selectDevice(selected)
+                self.scenario = root["scenario"] as? String ?? "normal"
+                self.connected = true
+                self.statusText = "运行中"
             }
         }.resume()
+    }
+
+    func selectDevice(_ id: String) {
+        guard !id.isEmpty else { return }
+        pendingDeviceID = nil
+        selectedDeviceID = id
+        UserDefaults.standard.set(id, forKey: Self.selectedDeviceKey)
+        guard let device = devices.first(where: { $0.id == id }) else { return }
+        deviceName = device.name
+        points = device.points
+    }
+
+    func createDevice(_ draft: DeviceDraft, completion: @escaping (Bool, String) -> Void) {
+        let id = draft.id.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty, !name.isEmpty else { completion(false, "设备 ID 和名称不能为空"); return }
+        let body: [String: Any] = [
+            "id": id,
+            "name": name,
+            "protocol": draft.protocolName.trimmingCharacters(in: .whitespacesAndNewlines),
+            "description": draft.description.trimmingCharacters(in: .whitespacesAndNewlines),
+            "endpoint": draft.endpoint.trimmingCharacters(in: .whitespacesAndNewlines),
+            "enabled": true
+        ]
+        request("/api/v1/devices", method: "POST", body: body) { [weak self] ok, message in
+            if ok, let self {
+                let protocolName = draft.protocolName.trimmingCharacters(in: .whitespacesAndNewlines)
+                let endpoint = draft.endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
+                self.devices.append(DeviceRow(id: id, name: name, protocolName: protocolName.isEmpty ? "virtual" : protocolName,
+                                              description: draft.description.trimmingCharacters(in: .whitespacesAndNewlines), endpoint: endpoint, points: []))
+                self.selectDevice(id)
+                self.pendingDeviceID = id
+                self.fetchState()
+            }
+            self?.commandMessage = ok ? "\(name) 已创建" : message
+            completion(ok, ok ? "设备已创建" : message)
+        }
     }
 
     func openWebConsole() {
@@ -457,6 +615,41 @@ final class SimulatorModel: ObservableObject {
             return value.rounded() == value ? String(format: "%.0f", value) : String(format: "%.3f", value)
         }
         return String(describing: raw ?? "—")
+    }
+
+    private static func parseDevice(_ raw: [String: Any]) -> DeviceRow? {
+        guard let id = raw["id"] as? String, !id.isEmpty else { return nil }
+        let points = (raw["points"] as? [[String: Any]] ?? []).map(parsePoint)
+        return DeviceRow(
+            id: id,
+            name: raw["name"] as? String ?? id,
+            protocolName: raw["protocol"] as? String ?? "",
+            description: raw["description"] as? String ?? "",
+            endpoint: raw["endpoint"] as? String ?? "",
+            points: points
+        )
+    }
+
+    private static func parsePoint(_ point: [String: Any]) -> PointRow {
+        let rawAddress = point["address"] as? [String: Any] ?? [:]
+        let address = rawAddress.reduce(into: [String: String]()) { result, item in
+            if let value = item.value as? String { result[item.key] = value }
+        }
+        return PointRow(
+            id: point["id"] as? String ?? "",
+            name: point["name"] as? String ?? "未命名",
+            category: point["category"] as? String ?? "其他",
+            type: point["type"] as? String ?? "",
+            value: format(point["value"]),
+            unit: point["unit"] as? String ?? "",
+            quality: point["quality"] as? String ?? "unknown",
+            writable: point["writable"] as? Bool ?? false,
+            auto: point["auto"] as? Bool ?? false,
+            minimum: (point["min"] as? NSNumber)?.doubleValue,
+            maximum: (point["max"] as? NSNumber)?.doubleValue,
+            address: address,
+            custom: point["custom"] as? Bool ?? false
+        )
     }
 
     func applyScenario(_ index: Int) {
@@ -477,7 +670,7 @@ final class SimulatorModel: ObservableObject {
         }
         guard let value else { commandMessage = "数值格式不正确"; return }
         let id = point.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? point.id
-        post("/api/v1/devices/heating-station/points/\(id)", body: ["value": value]) { [weak self] ok in
+        post("/api/v1/devices/\(selectedDevicePath)/points/\(id)", body: ["value": value]) { [weak self] ok in
             self?.commandMessage = ok ? "\(point.name) 写入成功" : "写入失败，请检查范围"
             self?.fetchState()
         }
@@ -522,7 +715,8 @@ final class SimulatorModel: ObservableObject {
             body["min"] = NSNull(); body["max"] = NSNull()
         }
         let encodedID = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
-        request(isNew ? "/api/v1/devices/heating-station/points" : "/api/v1/devices/heating-station/points/\(encodedID)", method: isNew ? "POST" : "PUT", body: body) { [weak self] ok, message in
+        let pointPath = "/api/v1/devices/\(selectedDevicePath)/points"
+        request(isNew ? pointPath : "\(pointPath)/\(encodedID)", method: isNew ? "POST" : "PUT", body: body) { [weak self] ok, message in
             self?.commandMessage = ok ? "\(name) 已保存" : message
             if ok { self?.fetchState() }
             completion(ok)
@@ -531,7 +725,7 @@ final class SimulatorModel: ObservableObject {
 
     func deletePoint(_ point: PointRow, completion: @escaping (Bool) -> Void) {
         let id = point.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? point.id
-        request("/api/v1/devices/heating-station/points/\(id)", method: "DELETE", body: nil) { [weak self] ok, message in
+        request("/api/v1/devices/\(selectedDevicePath)/points/\(id)", method: "DELETE", body: nil) { [weak self] ok, message in
             self?.commandMessage = ok ? "\(point.name) 已删除" : message
             if ok { self?.fetchState() }
             completion(ok)
@@ -555,6 +749,10 @@ final class SimulatorModel: ObservableObject {
         }.resume()
     }
 
+    private var selectedDevicePath: String {
+        selectedDeviceID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? selectedDeviceID
+    }
+
     private func post(_ path: String, body: [String: Any], completion: @escaping (Bool) -> Void) {
         var request = URLRequest(url: URL(string: "http://127.0.0.1:18082\(path)")!)
         request.httpMethod = "POST"
@@ -570,10 +768,21 @@ final class SimulatorModel: ObservableObject {
 struct ContentView: View {
     @StateObject private var model = SimulatorModel()
     @State private var page: Page? = .overview
+    @State private var creatingDevice = false
 
     var body: some View {
         NavigationSplitView {
             List(selection: $page) {
+                Section("设备") {
+                    Picker("当前设备", selection: Binding(get: { model.selectedDeviceID }, set: model.selectDevice)) {
+                        if model.devices.isEmpty { Text("正在加载…").tag(model.selectedDeviceID) }
+                        ForEach(model.devices) { device in
+                            Text("\(device.name) · \(device.protocolName)").tag(device.id)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    Button { creatingDevice = true } label: { Label("新建设备", systemImage: "plus") }
+                }
                 Section("通用工具") {
                     ForEach([Page.overview, .points, .pointConfig, .controls]) { item in
                         Label(item.rawValue, systemImage: item.icon).tag(item)
@@ -598,10 +807,11 @@ struct ContentView: View {
             case .controls: ControlsView(model: model)
             case .modbus, .s7, .opcua, .mqtt, .http, .iec61850:
                 ProtocolOutputView(model: model, kind: (page ?? .modbus).protocolKind ?? .modbus)
-                    .id((page ?? .modbus).rawValue)
+                    .id("\((page ?? .modbus).rawValue):\(model.selectedDeviceID)")
             case .logs: LogsView(model: model)
             }
         }
+        .sheet(isPresented: $creatingDevice) { NewDeviceView(model: model) }
         .toolbar {
             ToolbarItemGroup {
                 Label(model.statusText, systemImage: model.connected ? "checkmark.circle.fill" : "circle.dotted")
@@ -615,10 +825,64 @@ struct ContentView: View {
     }
 }
 
+struct NewDeviceView: View {
+    @ObservedObject var model: SimulatorModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft = DeviceDraft()
+    @State private var message = ""
+    @State private var saving = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("新建设备").font(.title2.bold())
+            Text("自定义设备保存到本地 SQLite，模拟器重启后自动恢复。")
+                .font(.caption).foregroundStyle(.secondary)
+            Text("协议和端点仅作为映射元数据；自定义设备实际通过本机 HTTP REST API 读写。")
+                .font(.caption).foregroundStyle(.secondary)
+            Form {
+                TextField("设备 ID", text: $draft.id, prompt: Text("custom-device-01"))
+                TextField("设备名称", text: $draft.name, prompt: Text("自定义设备"))
+                Picker("主要协议（元数据）", selection: $draft.protocolName) {
+                    Text("virtual").tag("virtual")
+                    Text("HTTP / REST").tag("http")
+                    Text("MQTT").tag("mqtt")
+                    Text("Modbus TCP").tag("modbus")
+                    Text("Siemens S7").tag("s7")
+                    Text("OPC UA").tag("opcua")
+                }
+                TextField("说明", text: $draft.description)
+                TextField("端点（元数据）", text: $draft.endpoint, prompt: Text("tcp://127.0.0.1:1502"))
+            }
+            .formStyle(.grouped)
+            if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.red) }
+            HStack {
+                Spacer()
+                Button("取消") { dismiss() }
+                Button("创建") {
+                    saving = true
+                    model.createDevice(draft) { ok, result in
+                        saving = false
+                        if ok { dismiss() } else { message = result }
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(saving || draft.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(24)
+        .frame(width: 520, height: 400)
+    }
+}
+
 struct OverviewView: View {
     @ObservedObject var model: SimulatorModel
     @State private var selectedScenario = 0
     private let metrics = ["m_001t", "m_002t", "m_001p", "m_002p", "m_003q", "m_003qc"]
+    private var cards: [PointRow] {
+        model.selectedDeviceID == "heating-station"
+            ? metrics.compactMap { id in model.points.first { $0.id == id } }
+            : Array(model.points.prefix(6))
+    }
 
     var body: some View {
         ScrollView {
@@ -636,16 +900,27 @@ struct OverviewView: View {
                     Button("应用") { model.applyScenario(selectedScenario) }
                 }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 3), spacing: 14) {
-                    ForEach(metrics, id: \.self) { id in
-                        if let point = model.points.first(where: { $0.id == id }) { MetricCard(point: point) }
-                    }
+                    ForEach(cards) { MetricCard(point: $0) }
                 }
-                GroupBox("快速连接") {
-                    Grid(alignment: .leading, horizontalSpacing: 30, verticalSpacing: 10) {
-                        endpoint("Modbus TCP", "127.0.0.1:1502 · Unit 1")
-                        endpoint("S7comm", "127.0.0.1:1102 · Rack 0 / Slot 1")
-                        endpoint("OPC UA", "opc.tcp://127.0.0.1:4840")
-                    }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                if model.selectedDeviceID == "heating-station" {
+                    GroupBox("快速连接") {
+                        Grid(alignment: .leading, horizontalSpacing: 30, verticalSpacing: 10) {
+                            endpoint("Modbus TCP", "127.0.0.1:1502 · Unit 1")
+                            endpoint("S7comm", "127.0.0.1:1102 · Rack 0 / Slot 1")
+                            endpoint("OPC UA", "opc.tcp://127.0.0.1:4840")
+                        }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                } else if let device = model.devices.first(where: { $0.id == model.selectedDeviceID }) {
+                    GroupBox("设备连接") {
+                        Grid(alignment: .leading, horizontalSpacing: 30, verticalSpacing: 10) {
+                            endpoint("协议类型", device.protocolName)
+                            endpoint("HTTP REST", "http://127.0.0.1:18082/api/v1/devices/\(device.id)")
+                            if !device.endpoint.isEmpty && !device.endpoint.hasPrefix("http://127.0.0.1:18082/api/v1/devices/") {
+                                endpoint("配置端点", device.endpoint)
+                            }
+                            if !device.description.isEmpty { endpoint("说明", device.description) }
+                        }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
                 if !model.commandMessage.isEmpty { Text(model.commandMessage).foregroundStyle(.secondary) }
             }.padding(26)
@@ -728,7 +1003,9 @@ struct PointConfigView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(selectedID == nil ? "新增点位" : "编辑点位").font(.title.bold())
-                            Text(selectedID == nil ? "创建后立即加入模拟器，并在重启后保留。" : "修改名称、范围、读写属性和协议地址。")
+                            Text(selectedID == nil
+                                 ? "创建后保存到本地 SQLite，模拟器重启后自动恢复。"
+                                 : "修改名称、范围、读写属性和协议地址。")
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -792,6 +1069,7 @@ struct PointConfigView: View {
         .onChange(of: selectedID) { id in
             if let id, let point = model.points.first(where: { $0.id == id }) { draft = PointDraft(point) }
         }
+        .onChange(of: model.selectedDeviceID) { _ in selectedID = nil; draft = PointDraft() }
         .onChange(of: draft.type) { type in
             if let area = ModbusArea(rawValue: draft.modbusArea), !area.supports(pointType: type) {
                 draft.modbusArea = ""
@@ -888,6 +1166,7 @@ struct ControlsView: View {
         .padding(26)
         .onAppear { if selectedID.isEmpty { selectedID = writable.first?.id ?? "" } }
         .onChange(of: writable.count) { _ in if selectedID.isEmpty { selectedID = writable.first?.id ?? "" } }
+        .onChange(of: model.selectedDeviceID) { _ in selectedID = writable.first?.id ?? ""; value = "" }
     }
 }
 
@@ -896,6 +1175,16 @@ struct ProtocolOutputView: View {
     let kind: ProtocolKind
     @State private var search = ""
     @State private var exportMessage = ""
+
+    private var endpoint: String {
+        guard model.selectedDeviceID != "heating-station" else { return kind.endpoint(mqttBroker: model.mqttBroker) }
+        return "http://127.0.0.1:18082/api/v1/devices/\(model.selectedDeviceID)"
+    }
+    private var endpointNote: String {
+        if model.selectedDeviceID == "heating-station" { return kind.endpointNote }
+        if kind == .http { return "当前设备通过通用 HTTP REST 资源实际读写。" }
+        return "当前设备通过 HTTP REST API 读写；本页协议地址仅作为映射元数据。"
+    }
 
     private var protocolRows: [PointRow] {
         model.points.filter { point in
@@ -912,12 +1201,20 @@ struct ProtocolOutputView: View {
         }
     }
 
+    private var nativeHeaders: (primary: String, secondary: String, access: String) {
+        ProtocolNativeMapping.headers(for: kind)
+    }
+
+    private func nativeMapping(for point: PointRow) -> ProtocolNativeMapping {
+        ProtocolNativeMapping.make(kind: kind, point: point, deviceID: model.selectedDeviceID)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(kind.title).font(.title.bold())
-                    Text("当前协议共 \(protocolRows.count) 个点位，地址、实时值和访问方式独立显示。")
+                    Text("当前协议共 \(protocolRows.count) 个点位；原生字段由点位地址只读拆分，在“点位配置”中修改。")
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -928,10 +1225,10 @@ struct ProtocolOutputView: View {
                 Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 7) {
                     GridRow {
                         Text("端点")
-                        Text(kind.endpoint(mqttBroker: model.mqttBroker))
+                        Text(endpoint)
                             .font(.system(.body, design: .monospaced)).textSelection(.enabled)
                     }
-                    GridRow { Text("说明"); Text(kind.endpointNote).foregroundStyle(.secondary) }
+                    GridRow { Text("说明"); Text(endpointNote).foregroundStyle(.secondary) }
                 }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
             }
             protocolConfiguration
@@ -939,17 +1236,23 @@ struct ProtocolOutputView: View {
                 TableColumn("点位") { point in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(point.name).fontWeight(.medium)
-                        Text(point.id).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+                        Text("\(point.id) · \(point.category)").font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
                     }
                 }.width(min: 150, ideal: 190)
-                TableColumn("分类 / 类型") { point in
-                    VStack(alignment: .leading, spacing: 2) { Text(point.category); Text(point.type).font(.caption).foregroundStyle(.secondary) }
-                }.width(min: 100, ideal: 125)
-                TableColumn("协议地址") { point in
-                    Text(point.address[kind.addressKey] ?? "—").font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-                }.width(min: 175, ideal: 245)
-                TableColumn("当前值") { point in Text("\(point.value) \(point.unit)").fontWeight(.medium) }.width(min: 90, ideal: 115)
-                TableColumn("功能码 / 权限") { point in Text(kind.access(for: point)).foregroundStyle(.secondary) }.width(min: 145, ideal: 185)
+                TableColumn(nativeHeaders.primary) { point in
+                    Text(nativeMapping(for: point).primary).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                }.width(min: 115, ideal: 155)
+                TableColumn(nativeHeaders.secondary) { point in
+                    Text(nativeMapping(for: point).secondary).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                }.width(min: 180, ideal: 250)
+                TableColumn("当前值 / 类型") { point in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(point.value) \(point.unit)").fontWeight(.medium)
+                        Text(point.type).font(.caption).foregroundStyle(.secondary)
+                    }
+                }.width(min: 95, ideal: 120)
+                TableColumn(nativeHeaders.access) { point in Text(nativeMapping(for: point).access).foregroundStyle(.secondary) }
+                    .width(min: 135, ideal: 175)
                 TableColumn("质量") { point in
                     Label(point.quality, systemImage: point.quality == "good" ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .foregroundStyle(point.quality == "good" ? .green : .orange)
@@ -961,9 +1264,15 @@ struct ProtocolOutputView: View {
     }
 
     @ViewBuilder private var protocolConfiguration: some View {
-        switch kind {
+        if model.selectedDeviceID != "heating-station" && kind != .http {
+            GroupBox("\(kind.title) 映射（只读）") {
+                Text("当前设备未暴露 \(kind.title) 原始服务；下表按该协议的原生字段展示配置元数据，实际读写请使用上方 HTTP REST 端点。")
+                    .foregroundStyle(.secondary).padding(8).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else {
+            switch kind {
         case .modbus:
-            GroupBox("数据区与功能码") {
+            GroupBox("Modbus 数据区与功能码") {
                 Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 6) {
                     GridRow { Text("数据区").fontWeight(.semibold); Text("读取").fontWeight(.semibold); Text("写入").fontWeight(.semibold) }
                     GridRow { Text("Coil"); Text("FC01"); Text("FC05 / FC15") }
@@ -972,22 +1281,51 @@ struct ProtocolOutputView: View {
                     GridRow { Text("Input Register"); Text("FC04"); Text("—") }
                 }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
             }
+        case .s7:
+            GroupBox("S7 数据块配置（只读）") {
+                Grid(alignment: .leading, horizontalSpacing: 22, verticalSpacing: 6) {
+                    GridRow { Text("连接").fontWeight(.semibold); Text("Rack 0 · Slot 1") }
+                    GridRow { Text("区域").fontWeight(.semibold); Text("DB1 · DBD（REAL）/ DBX（BOOL）") }
+                    GridRow { Text("地址格式").fontWeight(.semibold); Text("DB1.DBD<字节偏移> / REAL · DB1.DBX<字节>.<位> / BOOL") }
+                }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        case .opcua:
+            GroupBox("OPC UA 节点配置（只读）") {
+                Grid(alignment: .leading, horizontalSpacing: 22, verticalSpacing: 6) {
+                    GridRow { Text("Namespace").fontWeight(.semibold); Text("2") }
+                    GridRow { Text("Identifier").fontWeight(.semibold); Text("String") }
+                    GridRow { Text("NodeId 规则").fontWeight(.semibold); Text("ns=2;s=<点位标识>") }
+                }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
+            }
         case .mqtt:
-            GroupBox("MQTT Broker 配置") {
-                VStack(alignment: .leading, spacing: 9) {
-                    HStack {
-                        TextField("tcp://127.0.0.1:1883", text: $model.mqttBroker)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(.body, design: .monospaced))
-                        Button("保存并重启") { model.saveMQTTBroker() }
-                            .buttonStyle(.borderedProminent)
-                    }
-                    HStack {
-                        Text("格式：tcp://主机:端口 或 mqtt://主机:端口").foregroundStyle(.secondary)
-                        Spacer()
-                        if !model.mqttMessage.isEmpty { Text(model.mqttMessage).foregroundStyle(.secondary) }
-                    }.font(.caption)
-                }.padding(8)
+            if model.selectedDeviceID == "heating-station" {
+                GroupBox("MQTT Broker 与 Topic") {
+                    VStack(alignment: .leading, spacing: 9) {
+                        HStack {
+                            TextField("tcp://127.0.0.1:1883", text: $model.mqttBroker)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(.body, design: .monospaced))
+                            Button("保存并重启") { model.saveMQTTBroker() }
+                                .buttonStyle(.borderedProminent)
+                        }
+                        HStack {
+                            Text("格式：tcp://主机:端口 或 mqtt://主机:端口").foregroundStyle(.secondary)
+                            Spacer()
+                            if !model.mqttMessage.isEmpty { Text(model.mqttMessage).foregroundStyle(.secondary) }
+                        }.font(.caption)
+                        Divider()
+                        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+                            GridRow { Text("发布 Topic"); Text("simulator/heating-station/telemetry").font(.system(.caption, design: .monospaced)) }
+                            GridRow { Text("命令 Topic"); Text("simulator/heating-station/command").font(.system(.caption, design: .monospaced)) }
+                            GridRow { Text("点位字段"); Text("telemetry.<字段> / command.<字段>（由点位映射只读派生）").foregroundStyle(.secondary) }
+                        }
+                    }.padding(8)
+                }
+            } else {
+                GroupBox("MQTT 映射（只读）") {
+                    Text("该设备未接入全局 MQTT Broker；Topic 字段仅作为映射元数据，实际通过上方 HTTP REST 端点读写。")
+                        .foregroundStyle(.secondary).padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         case .http:
             GroupBox("Web 管理端") {
@@ -996,6 +1334,16 @@ struct ProtocolOutputView: View {
                         GridRow { Text("地址"); Text("http://127.0.0.1:18082").font(.system(.body, design: .monospaced)).textSelection(.enabled) }
                         GridRow { Text("账号"); Text(model.webUsername).font(.system(.body, design: .monospaced)).textSelection(.enabled) }
                         GridRow { Text("临时密码"); Text(model.webPassword).font(.system(.caption, design: .monospaced)).textSelection(.enabled) }
+                        GridRow {
+                            Text("遥测资源")
+                            Text(model.selectedDeviceID == "heating-station" ? "GET /api/v1/http-device/telemetry" : "GET /api/v1/devices/\(model.selectedDeviceID)")
+                                .font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                        }
+                        GridRow {
+                            Text("控制资源")
+                            Text(model.selectedDeviceID == "heating-station" ? "POST /api/v1/http-device/control" : "POST /api/v1/devices/\(model.selectedDeviceID)/points/<点位标识>")
+                                .font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                        }
                     }
                     Spacer()
                     Button("打开 Web 管理端") { model.openWebConsole() }
@@ -1003,25 +1351,30 @@ struct ProtocolOutputView: View {
                 }.padding(8)
             }
         case .iec61850:
-            GroupBox("运行说明") {
-                Text("macOS 桌面版用于查看和导出 IEC 61850 点位映射；MMS 服务在 Linux + libIEC61850 构建中启用。")
-                    .foregroundStyle(.secondary).padding(8).frame(maxWidth: .infinity, alignment: .leading)
+            GroupBox("IEC 61850 对象模型（只读）") {
+                Grid(alignment: .leading, horizontalSpacing: 22, verticalSpacing: 6) {
+                    GridRow { Text("Domain").fontWeight(.semibold); Text("HeatStationIEDLD0") }
+                    GridRow { Text("逻辑节点").fontWeight(.semibold); Text("GGIO1") }
+                    GridRow { Text("对象引用").fontWeight(.semibold); Text("<Domain>/GGIO1.<DataObject>.mag.f") }
+                    GridRow { Text("功能约束").fontWeight(.semibold); Text("MX · 只读") }
+                    GridRow { Text("运行环境").fontWeight(.semibold); Text("MMS 服务在 Linux + libIEC61850 构建中启用。") }
+                }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
             }
-        case .s7, .opcua:
-            EmptyView()
+            }
         }
     }
 
     private func exportCSV() {
         let panel = NSSavePanel()
         panel.title = "导出 \(kind.title) 点位"
-        panel.nameFieldStringValue = "industrial-protocol-points-\(kind.rawValue).csv"
+        panel.nameFieldStringValue = "\(model.selectedDeviceID)-\(kind.rawValue)-points.csv"
         panel.allowedContentTypes = [.commaSeparatedText]
         panel.canCreateDirectories = true
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             do {
-                try ProtocolPointCSV.make(kind: kind, points: protocolRows).write(to: url, atomically: true, encoding: .utf8)
+                try ProtocolPointCSV.make(kind: kind, points: protocolRows, deviceID: model.selectedDeviceID)
+                    .write(to: url, atomically: true, encoding: .utf8)
                 exportMessage = "已导出 \(protocolRows.count) 个点位：\(url.lastPathComponent)"
             } catch {
                 exportMessage = "导出失败：\(error.localizedDescription)"

@@ -1,12 +1,14 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -92,16 +94,19 @@ type StoreSnapshot struct {
 }
 
 type Store struct {
-	mu         sync.RWMutex
-	devices    []*Device
-	byID       map[string]*Device
-	points     map[string]map[string]*Point
-	events     []Event
-	eventSeq   uint64
-	scenario   string
-	startedAt  time.Time
-	lastTick   time.Time
-	pointsFile string
+	mu               sync.RWMutex
+	devices          []*Device
+	byID             map[string]*Device
+	defaultDeviceIDs map[string]struct{}
+	points           map[string]map[string]*Point
+	events           []Event
+	eventSeq         uint64
+	scenario         string
+	startedAt        time.Time
+	lastTick         time.Time
+	pointsFile       string
+	databaseFile     string
+	db               *sql.DB
 }
 
 func f64(value float64) *float64 { return &value }
@@ -111,17 +116,20 @@ func newStore(cfg Config) *Store {
 	devices := []*Device{newHeatingStation(cfg, now)}
 	devices = append(devices, newVirtualDevices(cfg, now)...)
 	store := &Store{
-		devices:    devices,
-		byID:       make(map[string]*Device),
-		points:     make(map[string]map[string]*Point),
-		events:     make([]Event, 0, 100),
-		scenario:   "normal",
-		startedAt:  now,
-		lastTick:   now,
-		pointsFile: strings.TrimSpace(cfg.PointsFile),
+		devices:          devices,
+		byID:             make(map[string]*Device),
+		defaultDeviceIDs: make(map[string]struct{}, len(devices)),
+		points:           make(map[string]map[string]*Point),
+		events:           make([]Event, 0, 100),
+		scenario:         "normal",
+		startedAt:        now,
+		lastTick:         now,
+		pointsFile:       strings.TrimSpace(cfg.PointsFile),
+		databaseFile:     strings.TrimSpace(cfg.DatabaseFile),
 	}
 	for _, device := range devices {
 		store.byID[device.ID] = device
+		store.defaultDeviceIDs[device.ID] = struct{}{}
 		store.points[device.ID] = make(map[string]*Point, len(device.Points))
 		for _, point := range device.Points {
 			point.UpdatedAt = now
@@ -147,11 +155,7 @@ func newVirtualDevices(cfg Config, now time.Time) []*Device {
 		profile := profiles[index]
 		endpoint := fmt.Sprintf("http://%s:%s/api/v1/devices/%s", cfg.PublicHost, webPort, deviceID)
 		address := func(pointID string) map[string]string {
-			return map[string]string{
-				"database": pointID,
-				"http":     "telemetry." + pointID,
-				profile:    "virtual." + pointID,
-			}
+			return map[string]string{"database": pointID}
 		}
 		linkedFloat := func(id, pointName, category, unit string, value, minimum, maximum float64, writable bool, remark, logic string, depends ...string) *Point {
 			point := newFloatPoint(id, pointName, unit, value, writable, !writable, pointWave{}, address(id), minimum, maximum)
@@ -237,6 +241,7 @@ func newVirtualDevices(cfg Config, now time.Time) []*Device {
 			linkedFloat("instant_heat", "瞬时热量", "热量", "GJ/h", heat, 0, 1e6, false,
 				"实际供热量", "0.0041868×instant_flow×temperature_delta", "instant_flow", "temperature_delta"),
 		}
+		assignVirtualProtocolAddresses(device, profile)
 		for _, point := range device.Points {
 			point.UpdatedAt = now
 		}
@@ -244,6 +249,61 @@ func newVirtualDevices(cfg Config, now time.Time) []*Device {
 	}
 	return devices
 }
+
+func assignVirtualProtocolAddresses(device *Device, profile string) {
+	modbusOffsets := map[string]int{"IR": 0, "HR": 0, "DI": 0, "COIL": 0}
+	s7RealOffset, s7BitOffset := 0, 0
+	for _, point := range device.Points {
+		httpAddress := "telemetry." + point.ID
+		if point.Writable {
+			httpAddress += " / control." + point.ID
+		}
+		point.Address["http"] = httpAddress
+		if point.Type == "string" || profile == "http" {
+			continue
+		}
+
+		switch profile {
+		case "modbus":
+			area, base := "IR", 30001
+			if point.Type == "boolean" {
+				area, base = "DI", 10001
+				if point.Writable {
+					area, base = "COIL", 1
+				}
+			} else if point.Writable {
+				area, base = "HR", 40001
+			}
+			offset := modbusOffsets[area]
+			modbusOffsets[area]++
+			scale := ""
+			if point.Type == "float" {
+				scale = " ×0.1"
+				if point.Unit == "MPa" {
+					scale = " ×0.001"
+				}
+			}
+			point.Address[profile] = fmt.Sprintf("%05d / %s%d%s", base+offset, area, offset, scale)
+		case "s7":
+			if point.Type == "boolean" {
+				point.Address[profile] = fmt.Sprintf("DB1.DBX%d.%d / BOOL", 64+s7BitOffset/8, s7BitOffset%8)
+				s7BitOffset++
+			} else {
+				point.Address[profile] = fmt.Sprintf("DB1.DBD%d / REAL", s7RealOffset)
+				s7RealOffset += 4
+			}
+		case "opcua":
+			point.Address[profile] = fmt.Sprintf("ns=2;s=%s.%s", device.ID, point.ID)
+		case "mqtt":
+			field := device.ID + "." + point.ID
+			point.Address[profile] = "telemetry." + field
+			if point.Writable {
+				point.Address[profile] += " / command." + field
+			}
+		}
+	}
+}
+
 func newFloatPoint(id, name, unit string, value float64, writable, auto bool, wave pointWave, address map[string]string, min, max float64) *Point {
 	return &Point{ID: id, Name: name, Type: "float", Unit: unit, Value: value, Writable: writable, Auto: auto, Quality: "good", Address: address, Min: f64(min), Max: f64(max), wave: wave}
 }
@@ -357,6 +417,26 @@ func (store *Store) AddDevice(device *Device, source string) error {
 	if device == nil {
 		return errors.New("device is required")
 	}
+	if err := prepareDevice(device); err != nil {
+		return err
+	}
+
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if store.byID[device.ID] != nil {
+		return errors.New("device already exists")
+	}
+	if err := store.persistDeviceInsertLocked(device); err != nil {
+		return err
+	}
+	store.devices = append(store.devices, device)
+	store.byID[device.ID] = device
+	store.points[device.ID] = make(map[string]*Point)
+	store.recordEventLocked("info", "device_create", device.ID, "", source, "创建自定义设备 "+device.Name)
+	return nil
+}
+
+func prepareDevice(device *Device) error {
 	device.ID = strings.TrimSpace(device.ID)
 	device.Name = strings.TrimSpace(device.Name)
 	device.Protocol = strings.TrimSpace(device.Protocol)
@@ -387,16 +467,6 @@ func (store *Store) AddDevice(device *Device, source string) error {
 		device.Endpoints = map[string]string{}
 	}
 	device.Points = []*Point{}
-
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	if store.byID[device.ID] != nil {
-		return errors.New("device already exists")
-	}
-	store.devices = append(store.devices, device)
-	store.byID[device.ID] = device
-	store.points[device.ID] = make(map[string]*Point)
-	store.recordEventLocked("info", "device_create", device.ID, "", source, "创建自定义设备 "+device.Name)
 	return nil
 }
 
@@ -515,15 +585,20 @@ func (store *Store) AddPoint(deviceID string, point *Point, source string) (any,
 	if store.points[deviceID][point.ID] != nil {
 		return nil, errors.New("point already exists")
 	}
-	if err := validateUniqueModbusAddress(device.Points, point, ""); err != nil {
+	if err := validateUniqueProtocolAddresses(device.Points, point, ""); err != nil {
 		return nil, err
 	}
 	initializePointWave(point, len(device.Points))
+	if err := store.persistPointDefinitionLocked(deviceID, point); err != nil {
+		return nil, err
+	}
 	device.Points = append(device.Points, point)
 	store.points[deviceID][point.ID] = point
 	store.recordEventLocked("info", "point_create", deviceID, point.ID, source, "创建自定义点位 "+point.Name)
-	if err := store.persistHeatingStationPointsLocked(deviceID); err != nil {
-		return normalized, err
+	if store.db == nil {
+		if err := store.persistHeatingStationPointsLocked(deviceID); err != nil {
+			return normalized, err
+		}
 	}
 	return normalized, nil
 }
@@ -552,11 +627,14 @@ func (store *Store) UpdatePointDefinition(deviceID, pointID string, replacement 
 	if _, err := preparePointDefinition(replacement); err != nil {
 		return nil, err
 	}
-	if err := validateUniqueModbusAddress(device.Points, replacement, pointID); err != nil {
+	if err := validateUniqueProtocolAddresses(device.Points, replacement, pointID); err != nil {
 		return nil, err
 	}
 	replacement.Quality = current.Quality
 	initializePointWave(replacement, pointIndex(device, pointID))
+	if err := store.persistPointDefinitionLocked(deviceID, replacement); err != nil {
+		return nil, err
+	}
 	for index, point := range device.Points {
 		if point.ID == pointID {
 			device.Points[index] = replacement
@@ -565,8 +643,10 @@ func (store *Store) UpdatePointDefinition(deviceID, pointID string, replacement 
 	}
 	store.points[deviceID][pointID] = replacement
 	store.recordEventLocked("info", "point_update", deviceID, pointID, source, "更新点位定义 "+replacement.Name)
-	if err := store.persistHeatingStationPointsLocked(deviceID); err != nil {
-		return nil, err
+	if store.db == nil {
+		if err := store.persistHeatingStationPointsLocked(deviceID); err != nil {
+			return nil, err
+		}
 	}
 	return clonePoint(replacement), nil
 }
@@ -594,46 +674,23 @@ func (store *Store) DeletePoint(deviceID, pointID, source string) error {
 	if !point.Custom {
 		return errors.New("built-in point cannot be deleted")
 	}
+	if err := store.persistPointDeletionLocked(deviceID, pointID); err != nil {
+		return err
+	}
 	index := pointIndex(device, pointID)
 	device.Points = append(device.Points[:index], device.Points[index+1:]...)
 	delete(store.points[deviceID], pointID)
 	store.recordEventLocked("info", "point_delete", deviceID, pointID, source, "删除自定义点位 "+point.Name)
+	if store.db != nil {
+		return nil
+	}
 	return store.persistHeatingStationPointsLocked(deviceID)
 }
 
 func (store *Store) LoadPointDefinitions() error {
-	if store.pointsFile == "" {
-		return nil
-	}
-	data, err := os.ReadFile(store.pointsFile)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("read points file: %w", err)
-	}
-	var points []*Point
-	if err := json.Unmarshal(data, &points); err != nil {
-		return fmt.Errorf("parse points file: %w", err)
-	}
-	if len(points) == 0 {
-		return errors.New("points file must contain at least one point")
-	}
-	byID := make(map[string]*Point, len(points))
-	validated := make([]*Point, 0, len(points))
-	for index, point := range points {
-		if _, err := preparePointDefinition(point); err != nil {
-			return fmt.Errorf("point %d: %w", index, err)
-		}
-		if byID[point.ID] != nil {
-			return fmt.Errorf("duplicate point id %q", point.ID)
-		}
-		if err := validateUniqueModbusAddress(validated, point, ""); err != nil {
-			return fmt.Errorf("point %d: %w", index, err)
-		}
-		initializePointWave(point, index)
-		byID[point.ID] = point
-		validated = append(validated, point)
+	points, byID, found, err := readPointDefinitionsFile(store.pointsFile)
+	if err != nil || !found {
+		return err
 	}
 
 	store.mu.Lock()
@@ -648,21 +705,80 @@ func (store *Store) LoadPointDefinitions() error {
 	return nil
 }
 
-func validateUniqueModbusAddress(points []*Point, candidate *Point, skipID string) error {
-	area, offset, _, ok := parseModbusPointAddress(candidate.Address["modbus"])
-	if !ok {
-		return nil
+func readPointDefinitionsFile(path string) ([]*Point, map[string]*Point, bool, error) {
+	if path == "" {
+		return nil, nil, false, nil
 	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil, false, nil
+	}
+	if err != nil {
+		return nil, nil, false, fmt.Errorf("read points file: %w", err)
+	}
+	var points []*Point
+	if err := json.Unmarshal(data, &points); err != nil {
+		return nil, nil, false, fmt.Errorf("parse points file: %w", err)
+	}
+	if len(points) == 0 {
+		return nil, nil, false, errors.New("points file must contain at least one point")
+	}
+	byID := make(map[string]*Point, len(points))
+	validated := make([]*Point, 0, len(points))
+	for index, point := range points {
+		if _, err := preparePointDefinition(point); err != nil {
+			return nil, nil, false, fmt.Errorf("point %d: %w", index, err)
+		}
+		if byID[point.ID] != nil {
+			return nil, nil, false, fmt.Errorf("duplicate point id %q", point.ID)
+		}
+		if err := validateUniqueProtocolAddresses(validated, point, ""); err != nil {
+			return nil, nil, false, fmt.Errorf("point %d: %w", index, err)
+		}
+		initializePointWave(point, index)
+		byID[point.ID] = point
+		validated = append(validated, point)
+	}
+	return points, byID, true, nil
+}
+
+func validateUniqueProtocolAddresses(points []*Point, candidate *Point, skipID string) error {
+	candidateAddresses := protocolAddressKeys(candidate)
 	for _, point := range points {
 		if point.ID == skipID {
 			continue
 		}
-		otherArea, otherOffset, _, otherOK := parseModbusPointAddress(point.Address["modbus"])
-		if otherOK && area == otherArea && offset == otherOffset {
-			return fmt.Errorf("modbus address %s%d is already used by point %s", area, offset, point.ID)
+		otherAddresses := protocolAddressKeys(point)
+		for kind, address := range candidateAddresses {
+			if address != "" && address == otherAddresses[kind] {
+				return fmt.Errorf("%s address %q is already used by point %s", kind, address, point.ID)
+			}
 		}
 	}
 	return nil
+}
+
+func protocolAddressKeys(point *Point) map[string]string {
+	result := make(map[string]string, 9)
+	if point == nil {
+		return result
+	}
+	if area, offset, _, ok := parseModbusPointAddress(point.Address["modbus"]); ok {
+		result["modbus"] = fmt.Sprintf("%s%d", area, offset)
+	}
+	if address, ok := parseS7PointAddress(point.Address["s7"]); ok {
+		result["s7"] = fmt.Sprintf("%s:%d", address.kind, address.bitOffset)
+	}
+	result["opcua"] = opcuaPointAlias(point)
+	mqttTelemetry, mqttCommand := parseMQTTPointAddress(point.Address["mqtt"], point.ID)
+	result["mqtt telemetry"] = mqttTelemetry
+	result["mqtt command"] = mqttCommand
+	httpTelemetry, httpControl := parseHTTPPointAddress(point.Address["http"], point.ID)
+	result["http telemetry"] = httpTelemetry
+	result["http control"] = httpControl
+	result["database"] = strings.TrimSpace(point.Address["database"])
+	result["iec61850"] = strings.TrimSpace(point.Address["iec61850"])
+	return result
 }
 
 func (store *Store) persistHeatingStationPointsLocked(deviceID string) error {
@@ -732,10 +848,30 @@ func (store *Store) SetPoint(deviceID, pointID string, value any, source string,
 		return nil, err
 	}
 	now := time.Now()
-	point.Value = normalized
-	point.UpdatedAt = now
-	point.Quality = "good"
-	store.applyStationCommandAliasesLocked(device, pointID, normalized, now)
+	workingDevice := cloneDevice(device)
+	workingPoints := pointMap(workingDevice.Points)
+	workingPoint := workingPoints[pointID]
+	workingPoint.Value = normalized
+	workingPoint.UpdatedAt = now
+	workingPoint.Quality = "good"
+	applyStationCommandAliases(workingDevice, workingPoints, pointID, normalized, now)
+	changed := make([]*Point, 0, 4)
+	for _, candidate := range workingDevice.Points {
+		current := store.points[deviceID][candidate.ID]
+		if candidate.ID == pointID || current != nil && (!reflect.DeepEqual(candidate.Value, current.Value) || candidate.Quality != current.Quality) {
+			changed = append(changed, candidate)
+		}
+	}
+	if err := store.persistDeviceAndPointValuesLocked(workingDevice, changed); err != nil {
+		return nil, err
+	}
+	device.Mode = workingDevice.Mode
+	for _, changedPoint := range changed {
+		current := store.points[deviceID][changedPoint.ID]
+		current.Value = changedPoint.Value
+		current.UpdatedAt = changedPoint.UpdatedAt
+		current.Quality = changedPoint.Quality
+	}
 	device.Stats.Writes++
 	device.Stats.Requests++
 	device.Stats.LastActivity = now
@@ -827,17 +963,45 @@ func (store *Store) SetDevice(deviceID string, enabled *bool, mode, fault, sourc
 	if fault != "" && !validFault(fault) {
 		return errors.New("fault must be none, offline, stale or noisy")
 	}
+	next := cloneDevice(device)
+	nextPoints := pointMap(next.Points)
+	changedPoints := make([]*Point, 0, heatingStationZones+1)
+	if enabled != nil {
+		next.Enabled = *enabled
+	}
+	if mode != "" {
+		next.Mode = mode
+		if next.ID == heatingStationDeviceID {
+			now := time.Now()
+			setStationInt(nextPoints, "m_plc_control_mode", boolInt(mode == "auto"), now)
+			if point := nextPoints["m_plc_control_mode"]; point != nil {
+				changedPoints = append(changedPoints, point)
+			}
+			for zone := 1; zone <= heatingStationZones; zone++ {
+				pointID := fmt.Sprintf("m_plc_control_mode_%d", zone)
+				setStationInt(nextPoints, pointID, boolInt(mode == "auto"), now)
+				if point := nextPoints[pointID]; point != nil {
+					changedPoints = append(changedPoints, point)
+				}
+			}
+		}
+	}
+	if fault != "" {
+		applyFaultLocked(next, fault)
+	}
+	if err := store.persistDeviceAndPointValuesLocked(next, changedPoints); err != nil {
+		return err
+	}
 	if enabled != nil {
 		device.Enabled = *enabled
 	}
 	if mode != "" {
 		device.Mode = mode
-		if device.ID == heatingStationDeviceID {
-			now := time.Now()
-			setStationInt(store.points[device.ID], "m_plc_control_mode", boolInt(mode == "auto"), now)
-			for zone := 1; zone <= heatingStationZones; zone++ {
-				setStationInt(store.points[device.ID], fmt.Sprintf("m_plc_control_mode_%d", zone), boolInt(mode == "auto"), now)
-			}
+		for _, point := range changedPoints {
+			current := store.points[device.ID][point.ID]
+			current.Value = point.Value
+			current.UpdatedAt = point.UpdatedAt
+			current.Quality = point.Quality
 		}
 	}
 	if fault != "" {

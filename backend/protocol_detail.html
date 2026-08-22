@@ -234,6 +234,17 @@
       margin-top: 20px;
     }
 
+    .device-picker {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .device-picker select { min-width: 220px; }
+
     .endpoint-code {
       max-width: 100%;
       padding: 8px 11px;
@@ -576,6 +587,8 @@
       .page-nav { gap: 5px; }
       .nav-link { padding: 0 9px; }
       .hero { padding: 23px 19px; }
+      .device-picker { width: 100%; align-items: stretch; flex-direction: column; }
+      .device-picker select { width: 100%; min-width: 0; }
       .feature-grid,
       .connection-grid,
       .tool-grid { grid-template-columns: 1fr; }
@@ -1252,6 +1265,9 @@
       <h1 id="protocol-title">协议详情</h1>
       <p id="protocol-summary" class="hero-copy">正在读取协议配置与设备模型…</p>
       <div class="endpoint-line">
+        <label class="device-picker" for="protocol-device-select"><span>当前设备</span>
+          <select id="protocol-device-select" class="control" disabled><option>正在读取设备…</option></select>
+        </label>
         <code id="protocol-endpoint" class="endpoint-code">加载中…</code>
         <button id="copy-protocol-endpoint" class="connection-copy" type="button" disabled>复制地址</button>
         <span class="live-badge">运行实例</span>
@@ -1289,6 +1305,7 @@
           <p id="mapping-description">地址与实时值来自同一个设备模型。</p>
         </div>
         <div class="filters">
+          <span id="mapping-count" class="access" aria-live="polite">0 个点位</span>
           <input id="mapping-search" class="control" type="search" placeholder="搜索字段、名称或地址" aria-label="搜索字段、名称或地址">
           <select id="view-filter" class="control" aria-label="协议视图筛选"></select>
           <select id="access-filter" class="control" aria-label="读写权限筛选">
@@ -1397,6 +1414,7 @@
     const title = document.getElementById("protocol-title");
     const summary = document.getElementById("protocol-summary");
     const endpoint = document.getElementById("protocol-endpoint");
+    const deviceSelect = document.getElementById("protocol-device-select");
     const featureGrid = document.getElementById("feature-grid");
     const connectionGrid = document.getElementById("connection-grid");
     const copyProtocolEndpoint = document.getElementById("copy-protocol-endpoint");
@@ -1411,11 +1429,15 @@
     const exportCSV = document.getElementById("export-csv");
     const mappingHead = document.getElementById("mapping-head");
     const mappingBody = document.getElementById("mapping-body");
+    const mappingCount = document.getElementById("mapping-count");
 
     let config = null;
     let device = null;
     let protocolPoints = [];
+    let protocolPointsShape = "";
     let currentHeaders = [];
+    let deviceLoadSequence = 0;
+    const rememberedDeviceKey = "iot-simulator.protocol-device-id";
 
     if (!definition) {
       location.replace("/protocols");
@@ -1457,6 +1479,22 @@
         if (!response.ok) throw new Error("HTTP " + response.status);
         return response.json();
       });
+    }
+
+    function rememberedDeviceID() {
+      try {
+        return localStorage.getItem(rememberedDeviceKey) || "heating-station";
+      } catch (error) {
+        return "heating-station";
+      }
+    }
+
+    function rememberDeviceID(deviceID) {
+      try {
+        localStorage.setItem(rememberedDeviceKey, deviceID);
+      } catch (error) {
+        // The selector still works when storage is disabled.
+      }
     }
 
     function displayValue(point) {
@@ -1568,8 +1606,17 @@
       return raw;
     }
 
+    function metadataOnlyDevice() {
+      return device.id !== "heating-station" && protocolKey !== "http";
+    }
+
     function connectionValues() {
       const values = [];
+      if (metadataOnlyDevice()) {
+        values.push(["设备接入", "仅地址映射元数据；原始协议未暴露"]);
+        values.push(["可用 REST", location.origin + "/api/v1/devices/" + device.id]);
+        return values;
+      }
       if (protocolKey === "modbus") {
         values.push(["endpoint", device.endpoints.modbus]);
         values.push(["listen", config.modbus.listen]);
@@ -1605,9 +1652,13 @@
       } else {
         values.push(["Base URL", location.origin]);
         values.push(["API version", "/api/v1"]);
-        values.push(["Device resource", "/api/v1/devices/heating-station"]);
-        values.push(["Telemetry", "/api/v1/http-device/telemetry"]);
-        values.push(["Control", "/api/v1/http-device/control"]);
+        values.push(["Device resource", "/api/v1/devices/" + device.id]);
+        if (device.id === "heating-station") {
+          values.push(["Telemetry", "/api/v1/http-device/telemetry"]);
+          values.push(["Control", "/api/v1/http-device/control"]);
+        } else {
+          values.push(["Point resource", "/api/v1/devices/" + device.id + "/points/{point_id}"]);
+        }
         values.push(["Scenarios", "/api/v1/scenarios"]);
         values.push(["Content-Type", "application/json; charset=utf-8"]);
         values.push(["Access", "Login session cookie"]);
@@ -2301,6 +2352,23 @@
       selectTestCase(testCases[0]);
     }
 
+    function renderSelectedHTTPTool() {
+      const devicePath = "/api/v1/devices/" + encodeURIComponent(device.id);
+      const writable = device.points.find(function (point) { return point.writable; });
+      const pointPath = writable ? devicePath + "/points/" + encodeURIComponent(writable.id) : "当前设备暂无可写点位";
+      staticTool(
+        "HTTP 设备 REST",
+        "请求路径跟随当前设备，不会操作主设备的固定回归接口。",
+        [
+          ["读取设备与点位", "GET " + devicePath],
+          ["写入单个点位", writable ? "POST " + pointPath + " · {\"value\": 新值}" : pointPath],
+          ["新增点位", "POST " + devicePath + "/points"],
+          ["登录会话", "页面与 API 共用当前登录 Cookie。"]
+        ],
+        "GET " + devicePath + (writable ? "\nPOST " + pointPath + "\n{\"value\": " + JSON.stringify(writable.value) + "}" : "")
+      );
+    }
+
     function configureViewFilter() {
       let options = [];
       if (protocolKey === "modbus") {
@@ -2355,27 +2423,25 @@
     }
 
     function protocolWritable(point) {
+      if (metadataOnlyDevice()) return false;
       if (protocolKey === "modbus") {
         return modbusInfo(point.address[definition.addressKey] || "", point.writable).writable;
       }
       return protocolKey !== "iec61850" && point.writable;
     }
 
-    function protocolAccess(point) {
-      if (protocolKey === "modbus") {
-        const info = modbusInfo(point.address[definition.addressKey] || "", point.writable);
-        return info.functions + " · " + info.access;
-      }
-      if (protocolKey === "iec61850") return "FC=MX · 只读";
-      return protocolWritable(point) ? "可读写" : "只读";
-    }
-
     function s7Info(address) {
-      const parts = address.split(" / ");
-      const location = parts[0] || address;
-      const type = parts[1] || (location.includes(".DBX") ? "BOOL" : "REAL");
-      const offsetMatch = location.match(/DB(?:D|X)([0-9]+(?:\.[0-9]+)?)/);
-      return {location: location, type: type, offset: offsetMatch ? offsetMatch[1] : "—"};
+      const parts = String(address).split(/\s*\/\s*/, 2);
+      const location = (parts[0] || "").trim();
+      const match = location.match(/^DB(\d+)\.(DBD|DBX)(\d+(?:\.\d+)?)$/i);
+      const area = match ? match[2].toUpperCase() : "—";
+      const type = parts[1] ? parts[1].trim().toUpperCase() : (area === "DBX" ? "BOOL" : area === "DBD" ? "REAL" : "—");
+      return {
+        db: match ? "DB" + match[1] : "—",
+        area: area,
+        offset: match ? match[3] : "—",
+        type: type
+      };
     }
 
     function viewKind(point) {
@@ -2383,34 +2449,37 @@
       if (protocolKey === "modbus") {
         return modbusInfo(address, point.writable).view;
       }
-      if (protocolKey === "s7") return address.includes(".DBX") ? "bit" : "real";
+      if (protocolKey === "s7") {
+        const area = s7Info(address).area;
+        return area === "DBX" ? "bit" : area === "DBD" ? "real" : "";
+      }
       if (protocolKey === "opcua") return point.type;
       if (protocolKey === "iec61850") return "measurement";
-      if (protocolKey === "mqtt") return point.writable && address.includes("command.") ? "command" : "telemetry";
-      if (protocolKey === "http") return point.writable && address.includes("control.") ? "control" : "telemetry";
+      if (protocolKey === "mqtt") return point.writable ? "command" : "telemetry";
+      if (protocolKey === "http") return point.writable ? "control" : "telemetry";
       return "";
     }
 
     function headersForProtocol() {
       if (protocolKey === "modbus") return ["字段", "名称 / 分类", "数据区", "逻辑地址", "偏移", "缩放", "功能码", "实时值", "协议权限"];
-      if (protocolKey === "s7") return ["字段", "名称 / 分类", "DB 地址", "类型", "字节 / 位偏移", "实时值", "质量", "权限"];
+      if (protocolKey === "s7") return ["字段", "名称 / 分类", "DB", "区域", "字节 / 位偏移", "数据类型", "实时值", "质量", "权限"];
       if (protocolKey === "opcua") return ["字段", "名称 / 分类", "NodeId", "数据类型", "实时值", "质量", "权限"];
       if (protocolKey === "iec61850") return ["字段", "名称 / 分类", "ObjectReference", "FC", "实时值", "质量", "权限"];
-      if (protocolKey === "mqtt") return ["字段", "名称 / 分类", "Topic 字段", "数据类型", "实时值", "权限"];
-      return ["字段", "名称 / 分类", "API 字段", "数据类型", "实时值", "权限"];
+      if (protocolKey === "mqtt") return ["字段", "名称 / 分类", "Topic / 字段", "方向", "数据类型", "实时值", "权限"];
+      return ["字段", "名称 / 分类", "Telemetry / Control 字段路径", "设备点位资源", "数据类型", "实时值", "访问"];
     }
 
     function rowValues(point) {
       const address = point.address[definition.addressKey];
       const name = point.name + "\n" + (point.category || "未分类");
-      const access = protocolWritable(point) ? "可读写" : "只读";
+      const access = metadataOnlyDevice() ? "映射元数据 · 未暴露" : protocolWritable(point) ? "可读写" : "只读";
       if (protocolKey === "modbus") {
         const info = modbusInfo(address, point.writable);
-        return [point.id, name, info.area, info.logical, info.offset, info.scale, info.functions, displayValue(point), info.access];
+        return [point.id, name, info.area, info.logical, info.offset, info.scale, info.functions, displayValue(point), metadataOnlyDevice() ? access : info.access];
       }
       if (protocolKey === "s7") {
         const info = s7Info(address);
-        return [point.id, name, info.location, info.type, info.offset, displayValue(point), point.quality, access];
+        return [point.id, name, info.db, info.area, info.offset, info.type, displayValue(point), point.quality, access];
       }
       if (protocolKey === "opcua") {
         return [point.id, name, address, point.type, displayValue(point), point.quality, access];
@@ -2418,7 +2487,22 @@
       if (protocolKey === "iec61850") {
         return [point.id, name, address.replace(/\s+\[MX\]$/, ""), "MX", displayValue(point), point.quality, access];
       }
-      return [point.id, name, address, point.type, displayValue(point), access];
+      if (protocolKey === "mqtt") {
+        const fields = String(address).split(/\s*\/\s*/);
+        const telemetry = fields.find(function (field) { return field.startsWith("telemetry."); }) || address;
+        const explicitCommand = fields.find(function (field) { return field.startsWith("command."); });
+        const command = point.writable ? (explicitCommand || "command." + point.id + "（默认）") : "";
+        const mapping = metadataOnlyDevice() ? address : telemetry + (command ? " / " + command : "");
+        const direction = point.writable ? "Telemetry OUT / Command IN" : "Telemetry OUT";
+        return [point.id, name, mapping, direction, point.type, displayValue(point), access];
+      }
+      const fields = String(address).split(/\s*\/\s*/);
+      const telemetry = fields.find(function (field) { return field.startsWith("telemetry."); }) || address;
+      const explicitControl = fields.find(function (field) { return field.startsWith("control."); });
+      const control = point.writable ? (explicitControl || "control." + point.id + "（默认）") : "";
+      const mapping = telemetry + (control ? " / " + control : "");
+      const pointPath = "/api/v1/devices/" + encodeURIComponent(device.id) + "/points/" + encodeURIComponent(point.id);
+      return [point.id, name, mapping, pointPath, point.type, displayValue(point), access];
     }
 
     function filteredProtocolPoints() {
@@ -2445,25 +2529,12 @@
     function exportProtocolCSV() {
       const rows = filteredProtocolPoints();
       if (!rows.length) return;
-      const headers = ["点位标识", "名称", "分类", "类型", "协议地址", "功能码 / 权限", "实时值", "单位", "质量"];
-      const lines = [headers].concat(rows.map(function (point) {
-        const value = typeof point.value === "object" ? JSON.stringify(point.value) : point.value;
-        return [
-          point.id,
-          point.name,
-          point.category || "",
-          point.type,
-          point.address[definition.addressKey] || "",
-          protocolAccess(point),
-          value == null ? "" : value,
-          point.unit || "",
-          point.quality || ""
-        ];
-      })).map(function (row) { return row.map(csvCell).join(","); });
+      const lines = [headersForProtocol()].concat(rows.map(rowValues))
+        .map(function (row) { return row.map(csvCell).join(","); });
       const url = URL.createObjectURL(new Blob(["\uFEFF" + lines.join("\r\n")], {type: "text/csv;charset=utf-8"}));
       const link = document.createElement("a");
       link.href = url;
-      link.download = protocolKey + "-points.csv";
+      link.download = device.id + "-" + protocolKey + "-points.csv";
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -2473,6 +2544,9 @@
     function renderMapping() {
       const visible = filteredProtocolPoints();
       exportCSV.disabled = !visible.length;
+      mappingCount.textContent = visible.length === protocolPoints.length
+        ? protocolPoints.length + " 个点位"
+        : visible.length + " / " + protocolPoints.length + " 个点位";
 
       currentHeaders = headersForProtocol();
       mappingHead.replaceChildren();
@@ -2488,7 +2562,7 @@
         const cell = document.createElement("td");
         cell.className = "empty";
         cell.colSpan = currentHeaders.length;
-        cell.textContent = "没有匹配的协议地址";
+        cell.textContent = protocolPoints.length ? "没有匹配的协议地址" : "当前设备没有可用的协议点位";
         row.appendChild(cell);
         mappingBody.appendChild(row);
         return;
@@ -2535,30 +2609,63 @@
       if (protocolKey === "http") renderHTTPTool();
     }
 
-    Promise.all([
-      fetchJSON("/api/v1/config"),
-      fetchJSON("/api/v1/devices/heating-station")
-    ]).then(function (results) {
-      config = results[0];
-      device = results[1];
-      endpoint.textContent = protocolKey === "mqtt"
-        ? mqttRuntimeInfo().publicURL
-        : (device.endpoints[definition.addressKey] || "未配置");
-      copyProtocolEndpoint.disabled = endpoint.textContent === "未配置";
+    function pointShape(points) {
+      return JSON.stringify(points.map(function (point) {
+        return [point.id, point.type, point.writable, point.address && point.address[definition.addressKey]];
+      }));
+    }
+
+    function renderDeviceTool() {
+      if (metadataOnlyDevice()) {
+        staticTool(
+          "地址映射元数据",
+          "当前设备没有暴露原始协议服务；下方地址仅用于配置记录，请通过通用 REST 资源读取或写入。",
+          [
+            ["原始协议", "未暴露，不生成客户端连接或写入命令。"],
+            ["可用 REST", "/api/v1/devices/" + device.id]
+          ],
+          "GET " + location.origin + "/api/v1/devices/" + device.id
+        );
+      } else if (protocolKey === "http" && device.id !== "heating-station") {
+        renderSelectedHTTPTool();
+      } else {
+        renderProtocolTool();
+      }
+    }
+
+    function renderDevice(selectedDevice) {
+      device = selectedDevice;
+      device.points = Array.isArray(device.points) ? device.points : [];
+      device.endpoints = device.endpoints || {};
+      summary.textContent = definition.summary + " 当前设备：" + (device.name || device.id) + "（" + device.id + "）。" +
+        (metadataOnlyDevice() ? " 此设备仅展示地址映射元数据，原始协议服务未暴露；请使用 REST 资源访问。" : "");
+      endpoint.textContent = metadataOnlyDevice()
+        ? "仅映射元数据 · 原始协议未暴露"
+        : protocolKey === "http" && device.id !== "heating-station"
+          ? location.origin + "/api/v1/devices/" + encodeURIComponent(device.id)
+          : protocolKey === "mqtt"
+            ? mqttRuntimeInfo().publicURL
+            : (device.endpoints[definition.addressKey] || "未配置");
+      copyProtocolEndpoint.disabled = metadataOnlyDevice() || endpoint.textContent === "未配置";
       connectionGrid.replaceChildren();
       connectionValues().forEach(function (item) { addConnection(item[0], item[1]); });
       protocolPoints = device.points.filter(function (point) {
         const address = point.address && point.address[definition.addressKey];
         return address && address !== "通过 OPC UA / HTTP / MQTT 暴露" &&
-          (protocolKey !== "modbus" || modbusInfo(address, point.writable).view);
+          (protocolKey !== "modbus" || metadataOnlyDevice() || modbusInfo(address, point.writable).view);
       });
+      protocolPointsShape = pointShape(protocolPoints);
       configureViewFilter();
-      renderProtocolTool();
+      renderDeviceTool();
       renderMapping();
-    }).catch(function (error) {
+    }
+
+    function showDeviceError(error) {
       summary.textContent = "协议页面加载失败：" + error.message;
       endpoint.textContent = "连接配置不可用";
       copyProtocolEndpoint.disabled = true;
+      exportCSV.disabled = true;
+      mappingCount.textContent = "0 个点位";
       mappingBody.innerHTML = "";
       const row = document.createElement("tr");
       const cell = document.createElement("td");
@@ -2566,7 +2673,51 @@
       cell.textContent = "地址映射加载失败：" + error.message;
       row.appendChild(cell);
       mappingBody.appendChild(row);
-    });
+    }
+
+    function loadDevice(deviceID) {
+      const sequence = ++deviceLoadSequence;
+      deviceSelect.disabled = true;
+      return fetchJSON("/api/v1/devices/" + encodeURIComponent(deviceID)).then(function (selectedDevice) {
+        if (sequence !== deviceLoadSequence) return;
+        deviceSelect.value = selectedDevice.id;
+        rememberDeviceID(selectedDevice.id);
+        renderDevice(selectedDevice);
+      }).catch(function (error) {
+        if (sequence === deviceLoadSequence) showDeviceError(error);
+      }).finally(function () {
+        if (sequence === deviceLoadSequence) deviceSelect.disabled = false;
+      });
+    }
+
+    function replaceDeviceOptions(devices) {
+      const current = deviceSelect.value;
+      deviceSelect.replaceChildren();
+      devices.forEach(function (item) {
+        const option = document.createElement("option");
+        option.value = item.id;
+        option.textContent = (item.name || item.id) + " · " + item.id;
+        deviceSelect.appendChild(option);
+      });
+      const keptCurrent = devices.some(function (item) { return item.id === current; });
+      if (keptCurrent) deviceSelect.value = current;
+      return keptCurrent;
+    }
+
+    Promise.all([
+      fetchJSON("/api/v1/config"),
+      fetchJSON("/api/v1/devices")
+    ]).then(function (results) {
+      config = results[0];
+      const devices = Array.isArray(results[1].devices) ? results[1].devices : [];
+      if (!devices.length) throw new Error("没有可用设备");
+      replaceDeviceOptions(devices);
+      const remembered = rememberedDeviceID();
+      const selected = devices.find(function (item) { return item.id === remembered; }) ||
+        devices.find(function (item) { return item.id === "heating-station"; }) || devices[0];
+      configureViewFilter();
+      return loadDevice(selected.id);
+    }).catch(showDeviceError);
 
     copyProtocolEndpoint.addEventListener("click", function () {
       copyConnectionValue(endpoint.textContent, copyProtocolEndpoint);
@@ -2575,6 +2726,49 @@
     viewFilter.addEventListener("change", renderMapping);
     accessFilter.addEventListener("change", renderMapping);
     exportCSV.addEventListener("click", exportProtocolCSV);
+    deviceSelect.addEventListener("change", function () { loadDevice(deviceSelect.value); });
+    window.setInterval(function () {
+      if (document.hidden || deviceSelect.disabled) return;
+      const selectedID = deviceSelect.value;
+      fetchJSON("/api/v1/devices/" + encodeURIComponent(selectedID)).then(function (selectedDevice) {
+        if (deviceSelect.disabled || deviceSelect.value !== selectedID) return;
+        device = selectedDevice;
+        device.points = Array.isArray(device.points) ? device.points : [];
+        const nextPoints = device.points.filter(function (point) {
+          const address = point.address && point.address[definition.addressKey];
+          return address && address !== "通过 OPC UA / HTTP / MQTT 暴露" &&
+            (protocolKey !== "modbus" || metadataOnlyDevice() || modbusInfo(address, point.writable).view);
+        });
+        const nextShape = pointShape(nextPoints);
+        protocolPoints = nextPoints;
+        if (nextShape !== protocolPointsShape) {
+          protocolPointsShape = nextShape;
+          renderDeviceTool();
+        }
+        if (protocolKey === "mqtt" && device.id === "heating-station") {
+          const sample = document.getElementById("mqtt-telemetry-sample");
+          if (sample) sample.textContent = mqttTelemetrySample();
+          const interval = document.getElementById("mqtt-report-interval");
+          if (interval) interval.textContent = "每 " + mqttRuntimeInfo().reportSeconds + " 秒";
+          const selector = document.getElementById("mqtt-point");
+          const hint = document.getElementById("mqtt-value-hint");
+          if (selector && hint) {
+            const selectedPoint = device.points.find(function (point) { return point.id === selector.value; });
+            if (selectedPoint) hint.textContent = "数据类型：" + selectedPoint.type + " · 当前值：" + displayValue(selectedPoint);
+          }
+        }
+        renderMapping();
+      }).catch(function () {});
+    }, 2000);
+    window.setInterval(function () {
+      if (document.hidden || deviceSelect.disabled) return;
+      fetchJSON("/api/v1/devices").then(function (result) {
+        const devices = Array.isArray(result.devices) ? result.devices : [];
+        if (!devices.length || deviceSelect.disabled) return;
+        const keptCurrent = replaceDeviceOptions(devices);
+        if (!keptCurrent && device) loadDevice(deviceSelect.value);
+      }).catch(function () {});
+    }, 5000);
   </script>
 </body>
 </html>

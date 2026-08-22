@@ -53,8 +53,13 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	store := newStore(cfg)
-	if err := store.LoadPointDefinitions(); err != nil {
-		log.Fatalf("加载点位配置失败: %v", err)
+	if cfg.DatabaseFile == "" {
+		if err := store.LoadPointDefinitions(); err != nil {
+			log.Fatalf("加载点位配置失败: %v", err)
+		}
+	}
+	if err := store.OpenDatabase(); err != nil {
+		log.Fatalf("打开 SQLite 数据库失败: %v", err)
 	}
 
 	ticker := time.NewTicker(cfg.tickDuration())
@@ -70,7 +75,8 @@ func main() {
 		}
 	}()
 
-	services := make([]closer, 0, 6)
+	services := make([]closer, 0, 7)
+	services = append(services, store)
 	start := func(service closer, err error) {
 		if err != nil {
 			for index := len(services) - 1; index >= 0; index-- {

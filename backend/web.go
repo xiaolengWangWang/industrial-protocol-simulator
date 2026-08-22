@@ -549,6 +549,10 @@ func (api *webAPI) handleConfig(writer http.ResponseWriter, request *http.Reques
 		"version":       appVersion,
 		"public_host":   api.cfg.PublicHost,
 		"tick_interval": api.cfg.TickInterval,
+		"storage": map[string]any{
+			"type":    "sqlite",
+			"enabled": strings.TrimSpace(api.cfg.DatabaseFile) != "",
+		},
 		"web": map[string]any{
 			"listen":         api.cfg.Web.Listen,
 			"login_required": true,
@@ -604,16 +608,33 @@ func (api *webAPI) handleDeviceCollection(writer http.ResponseWriter, request *h
 	if input.Enabled != nil {
 		enabled = *input.Enabled
 	}
-	endpoint := strings.TrimSpace(input.Endpoint)
-	if endpoint == "" && strings.TrimSpace(input.ID) != "" {
-		endpoint = fmt.Sprintf("http://%s:%s/api/v1/devices/%s", api.cfg.PublicHost, portOf(api.cfg.Web.Listen), strings.TrimSpace(input.ID))
+	deviceID := strings.TrimSpace(input.ID)
+	restEndpoint := ""
+	if deviceID != "" {
+		restEndpoint = fmt.Sprintf("http://%s:%s/api/v1/devices/%s", api.cfg.PublicHost, portOf(api.cfg.Web.Listen), deviceID)
 	}
-	endpoints := make(map[string]string, len(input.Endpoints)+1)
+	configuredEndpoint := strings.TrimSpace(input.Endpoint)
+	endpoint := configuredEndpoint
+	if endpoint == "" {
+		endpoint = restEndpoint
+	}
+	endpoints := make(map[string]string, len(input.Endpoints)+2)
 	for key, value := range input.Endpoints {
-		endpoints[key] = value
+		key = strings.ToLower(strings.TrimSpace(key))
+		value = strings.TrimSpace(value)
+		if key != "" && value != "" {
+			endpoints[key] = value
+		}
 	}
-	if endpoint != "" && endpoints["http"] == "" {
-		endpoints["http"] = endpoint
+	if restEndpoint != "" {
+		endpoints["http"] = restEndpoint
+	}
+	protocolKey := strings.ToLower(strings.TrimSpace(input.Protocol))
+	if configuredEndpoint != "" && endpoints[protocolKey] == "" {
+		switch protocolKey {
+		case "modbus", "s7", "opcua", "mqtt":
+			endpoints[protocolKey] = configuredEndpoint
+		}
 	}
 	device := &Device{
 		ID:          input.ID,
@@ -628,7 +649,9 @@ func (api *webAPI) handleDeviceCollection(writer http.ResponseWriter, request *h
 	}
 	if err := api.store.AddDevice(device, "web"); err != nil {
 		status := http.StatusBadRequest
-		if err.Error() == "device already exists" {
+		if errors.Is(err, errPointPersistence) {
+			status = http.StatusInternalServerError
+		} else if err.Error() == "device already exists" {
 			status = http.StatusConflict
 		}
 		writeAPIError(writer, status, "device_create_failed", err.Error())
@@ -690,7 +713,9 @@ func (api *webAPI) handleDevice(writer http.ResponseWriter, request *http.Reques
 	}
 	if err := api.store.SetDevice(deviceID, input.Enabled, mode, fault, "web"); err != nil {
 		status := http.StatusBadRequest
-		if err.Error() == "unknown device" {
+		if errors.Is(err, errPointPersistence) {
+			status = http.StatusInternalServerError
+		} else if err.Error() == "unknown device" {
 			status = http.StatusNotFound
 		}
 		writeAPIError(writer, status, "device_update_failed", err.Error())
@@ -838,6 +863,8 @@ func (api *webAPI) handlePoint(writer http.ResponseWriter, request *http.Request
 		status := http.StatusBadRequest
 		if err.Error() == "unknown device" || err.Error() == "unknown point" {
 			status = http.StatusNotFound
+		} else if errors.Is(err, errPointPersistence) {
+			status = http.StatusInternalServerError
 		}
 		writeAPIError(writer, status, "point_update_failed", err.Error())
 		return
@@ -953,6 +980,7 @@ func (api *webAPI) handleHTTPDeviceControl(writer http.ResponseWriter, request *
 	aliases := httpControlPointIDs(device.Points)
 	applied := make(map[string]any)
 	failures := make(map[string]string)
+	persistenceFailed := false
 	for requestedID, value := range values {
 		if requestedID == "point" || requestedID == "value" || requestedID == "values" {
 			continue
@@ -964,9 +992,20 @@ func (api *webAPI) handleHTTPDeviceControl(writer http.ResponseWriter, request *
 		normalized, err := api.store.SetPoint(heatingStationDeviceID, pointID, value, "http", true)
 		if err != nil {
 			failures[requestedID] = err.Error()
+			if errors.Is(err, errPointPersistence) {
+				persistenceFailed = true
+				break
+			}
 			continue
 		}
 		applied[requestedID] = normalized
+	}
+	if persistenceFailed {
+		writeJSON(writer, http.StatusInternalServerError, map[string]any{
+			"ok": false, "error": "persistence_failed", "message": "SQLite 写入失败",
+			"applied": applied, "errors": failures,
+		})
+		return
 	}
 	if len(applied) == 0 {
 		writeAPIError(writer, http.StatusBadRequest, "control_failed", mapErrorMessage(failures, "没有可写点位"))

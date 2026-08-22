@@ -47,8 +47,9 @@
 - 页面支持搜索设备名称、ID、协议，并支持按字段名、中文名称搜索、按 `category` 过滤。
 - 设备页首屏直接说明阀门、泵、流量、压差、温差、热量与功率的物理联动；“查看联动规则”提供完整因果关系说明。
 - 协议卡片用文字区分“已配置 / 未配置 / 读取失败”，协议工作台的端点与连接参数均可一键复制。
+- 六个协议工作台均可选择当前设备，地址映射、实时值和 CSV 导出随设备同步切换。
 - “查看联动规则”“新增设备”“设备设置”“新增点位”均使用操作弹窗，写操作直接复用当前登录会话。
-- 自定义设备属于运行时模型；主设备点位在配置 `points_file` 后支持持久化。
+- 配置 `database_file` 后，自定义设备、设备状态、点位定义和显式写入值统一保存到 SQLite；旧版 `points_file` 只在首次创建数据库时迁移一次。
 - 支持 `normal`、`high-load`、`network-fault`、`stale-data` 场景。
 
 ## 协议端点
@@ -106,7 +107,7 @@ curl -b "$COOKIE_FILE" http://127.0.0.1:18082/api/v1/http-device/telemetry
 # 查看默认 10 台设备
 curl -b "$COOKIE_FILE" http://127.0.0.1:18082/api/v1/devices
 
-# 运行时新增设备
+# 新增自定义设备
 curl -b "$COOKIE_FILE" -X POST \
   -H "Content-Type: application/json" \
   -d '{"id":"custom-station-11","name":"十一号换热站","protocol":"http","enabled":true}' \

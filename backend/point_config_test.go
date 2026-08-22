@@ -102,6 +102,31 @@ func TestPointDefinitionRejectsInvalidModbusMappings(t *testing.T) {
 	}
 }
 
+func TestPointDefinitionRejectsDuplicateProtocolMappings(t *testing.T) {
+	store := newStore(defaultConfig())
+	device, _ := store.DeviceSnapshot(heatingStationDeviceID)
+	iecAddress := findStationPoint(device, "m_001t").Address["iec61850"]
+	tests := []struct {
+		id, kind, address string
+	}{
+		{"duplicate_s7", "s7", "DB1.DBD0 / REAL"},
+		{"duplicate_opcua", "opcua", "ns=2;s=m_001t"},
+		{"duplicate_mqtt", "mqtt", "telemetry.m_001t"},
+		{"duplicate_http", "http", "telemetry.m_001t"},
+		{"duplicate_database", "database", "m_001t"},
+		{"duplicate_iec61850", "iec61850", iecAddress},
+	}
+	for _, test := range tests {
+		point := &Point{
+			ID: test.id, Name: test.id, Type: "float", Value: 1.0,
+			Address: map[string]string{test.kind: test.address},
+		}
+		if _, err := store.AddPoint(heatingStationDeviceID, point, "test"); err == nil || !strings.Contains(err.Error(), "already used") {
+			t.Fatalf("%s address %q error=%v, want duplicate rejection", test.kind, test.address, err)
+		}
+	}
+}
+
 func TestPointDefinitionWebAPI(t *testing.T) {
 	server, _ := newWebTestServer(t)
 	client := loginWebTestClient(t, server)

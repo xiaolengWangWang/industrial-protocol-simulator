@@ -1,6 +1,7 @@
 .DS_Store
 .env
 build/
+local-test-*/
 dist/*
 !dist/.gitkeep
 *.app
@@ -9,4 +10,6 @@ dist/*
 iot-device-simulator
 point-definitions.json
 runtime-config.json
+simulator.db
+simulator.db-*
 *.cookies

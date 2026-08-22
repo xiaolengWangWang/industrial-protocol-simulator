@@ -3,6 +3,7 @@
   "public_host": "127.0.0.1",
   "tick_interval": "1s",
   "points_file": "point-definitions.json",
+  "database_file": "simulator.db",
   "web": { "listen": "127.0.0.1:18082" },
   "modbus": { "listen": "127.0.0.1:1502", "unit_id": 1 },
   "s7": { "listen": "127.0.0.1:1102", "rack": 0, "slot": 1 },
