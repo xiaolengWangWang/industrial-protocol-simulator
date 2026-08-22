@@ -1,0 +1,26 @@
+{
+  "name": "industrial-protocol-simulator",
+  "public_host": "127.0.0.1",
+  "tick_interval": "1s",
+  "points_file": "point-definitions.json",
+  "web": { "listen": "127.0.0.1:18082" },
+  "modbus": { "listen": "127.0.0.1:1502", "unit_id": 1 },
+  "s7": { "listen": "127.0.0.1:1102", "rack": 0, "slot": 1 },
+  "opcua": {
+    "listen_host": "127.0.0.1",
+    "endpoint_host": "127.0.0.1",
+    "port": 4840
+  },
+  "iec61850": {
+    "listen_host": "127.0.0.1",
+    "port": 8102,
+    "ied_name": "HeatStationIED",
+    "logical_device": "LD0"
+  },
+  "mqtt": {
+    "broker": "tcp://127.0.0.1:1883",
+    "client_id": "iot-simulator-mqtt-device",
+    "publish_topic": "simulator/heating-station/telemetry",
+    "command_topic": "simulator/heating-station/command"
+  }
+}

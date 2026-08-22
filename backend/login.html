@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>登录 · IoT Device Simulator</title>
+  <style>
+    :root {
+      --bg: #041326;
+      --panel: rgba(7, 30, 58, .92);
+      --line: rgba(73, 151, 238, .28);
+      --cyan: #45c9ff;
+      --blue: #4388ff;
+      --text: #eef7ff;
+      --muted: #91abc5;
+      --danger: #ff8d9a;
+    }
+    * { box-sizing: border-box; }
+    html { min-height: 100%; background: var(--bg); }
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      padding: 28px;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 18% 18%, rgba(53, 145, 255, .18), transparent 34%),
+        radial-gradient(circle at 82% 76%, rgba(30, 216, 221, .10), transparent 31%),
+        linear-gradient(rgba(58, 126, 204, .05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(58, 126, 204, .05) 1px, transparent 1px),
+        #041326;
+      background-size: auto, auto, 34px 34px, 34px 34px, auto;
+      font: 15px/1.6 Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    }
+    .login-layout {
+      width: min(960px, 100%);
+      display: grid;
+      grid-template-columns: minmax(0, 1.08fr) minmax(360px, .92fr);
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: rgba(4, 21, 42, .88);
+      box-shadow: 0 28px 80px rgba(0, 7, 18, .58), inset 0 1px rgba(255, 255, 255, .025);
+      backdrop-filter: blur(20px);
+    }
+    .intro {
+      position: relative;
+      min-height: 560px;
+      padding: 52px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      border-right: 1px solid var(--line);
+      background: linear-gradient(145deg, rgba(26, 91, 169, .22), rgba(5, 28, 55, .25));
+    }
+    .intro::after {
+      content: "";
+      position: absolute;
+      width: 330px;
+      height: 330px;
+      right: -150px;
+      top: -120px;
+      border: 1px solid rgba(69, 201, 255, .2);
+      border-radius: 50%;
+      box-shadow: 0 0 0 45px rgba(69, 201, 255, .025), 0 0 0 90px rgba(69, 201, 255, .018);
+    }
+    .brand { position: relative; z-index: 1; display: flex; align-items: center; gap: 14px; }
+    .brand-mark {
+      display: grid;
+      width: 48px;
+      height: 48px;
+      place-items: center;
+      border: 1px solid rgba(69, 201, 255, .55);
+      border-radius: 14px;
+      color: var(--cyan);
+      background: rgba(69, 201, 255, .10);
+      font-weight: 900;
+      letter-spacing: -.04em;
+      box-shadow: inset 0 0 24px rgba(69, 201, 255, .08);
+    }
+    .brand strong { display: block; font-size: 17px; letter-spacing: .02em; }
+    .brand span { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; letter-spacing: .14em; }
+    .intro-copy { position: relative; z-index: 1; }
+    .eyebrow { margin: 0 0 12px; color: var(--cyan); font-size: 12px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+    h1 { margin: 0; max-width: 430px; font-size: clamp(32px, 4vw, 46px); line-height: 1.18; letter-spacing: -.04em; }
+    .intro-copy > p:last-of-type { max-width: 480px; margin: 20px 0 0; color: #a9c3dc; font-size: 15px; line-height: 1.8; }
+    .capabilities { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 28px; }
+    .capabilities span { padding: 6px 10px; border: 1px solid rgba(69, 201, 255, .16); border-radius: 999px; color: #a9cce8; background: rgba(69, 201, 255, .045); font-size: 12px; }
+    .intro-foot { position: relative; z-index: 1; color: #6f8da9; font-size: 12px; }
+    .login-panel { min-height: 560px; padding: 50px 46px; display: flex; flex-direction: column; justify-content: center; background: var(--panel); }
+    .login-panel h2 { margin: 0; font-size: 25px; letter-spacing: -.02em; }
+    .login-panel > p { margin: 8px 0 28px; color: var(--muted); }
+    .login-error { margin: -8px 0 18px; padding: 11px 13px; border: 1px solid rgba(255, 141, 154, .34); border-radius: 10px; color: #ffd2d7; background: rgba(255, 82, 105, .10); font-size: 13px; }
+    form { display: grid; gap: 18px; }
+    label { display: grid; gap: 8px; color: #b9d2e8; font-size: 13px; font-weight: 700; }
+    input {
+      width: 100%;
+      min-height: 50px;
+      padding: 0 15px;
+      border: 1px solid rgba(72, 143, 225, .28);
+      border-radius: 11px;
+      outline: none;
+      color: var(--text);
+      background: rgba(2, 16, 34, .72);
+      font: inherit;
+      transition: border-color .16s ease, box-shadow .16s ease, background .16s ease;
+    }
+    input:focus { border-color: rgba(69, 201, 255, .72); background: rgba(3, 20, 42, .9); box-shadow: 0 0 0 3px rgba(69, 201, 255, .10); }
+    button {
+      min-height: 50px;
+      margin-top: 4px;
+      border: 1px solid rgba(93, 178, 255, .5);
+      border-radius: 11px;
+      color: white;
+      background: linear-gradient(135deg, #176be8, #18a8d8);
+      box-shadow: 0 12px 28px rgba(16, 109, 223, .24);
+      font: inherit;
+      font-weight: 850;
+      cursor: pointer;
+    }
+    button:hover { filter: brightness(1.08); }
+    button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+    .form-field { display: grid; gap: 8px; }
+    .password-row { position: relative; display: block; }
+    .password-row input { padding-right: 82px; }
+    .password-toggle {
+      position: absolute;
+      right: 6px;
+      top: 6px;
+      min-height: 38px;
+      margin: 0;
+      padding: 0 12px;
+      border-color: rgba(69, 201, 255, .24);
+      border-radius: 8px;
+      color: #a9cce8;
+      background: rgba(69, 201, 255, .07);
+      box-shadow: none;
+      font-size: 12px;
+    }
+    .password-toggle:hover { border-color: rgba(69, 201, 255, .55); color: var(--cyan); }
+    .login-submit { width: 100%; }
+    .session-note { margin-top: 23px; padding-top: 20px; border-top: 1px solid rgba(72, 143, 225, .14); color: #7694b0; font-size: 12px; line-height: 1.7; }
+    .session-note strong { color: #9dbbd5; }
+    @media (max-width: 780px) {
+      body { padding: 16px; }
+      .login-layout { grid-template-columns: 1fr; }
+      .intro { min-height: 300px; padding: 32px; border-right: 0; border-bottom: 1px solid var(--line); }
+      .intro-copy { margin-top: 52px; }
+      .intro-foot { display: none; }
+      .login-panel { min-height: 0; padding: 34px 30px 38px; }
+    }
+    @media (max-width: 480px) {
+      body { padding: 0; place-items: stretch; }
+      .login-layout { min-height: 100vh; border: 0; border-radius: 0; }
+      .intro { min-height: 250px; padding: 26px 22px; }
+      .intro-copy { margin-top: 36px; }
+      .intro-copy > p:last-of-type, .capabilities { display: none; }
+      h1 { font-size: 31px; }
+      .login-panel { padding: 32px 22px 42px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="login-layout">
+    <section class="intro" aria-label="系统说明">
+      <div class="brand"><div class="brand-mark">IO</div><div><strong>IoT Device Simulator</strong><span>MULTI-PROTOCOL LAB</span></div></div>
+      <div class="intro-copy">
+        <p class="eyebrow">Protected Workspace</p>
+        <h1>设备与协议联调入口</h1>
+        <p>登录后管理 10 台具备物理联动的模拟设备，并进入协议工作台、HTTP API 测试与 MQTT 连接凭据页。</p>
+        <div class="capabilities"><span>Modbus TCP</span><span>Siemens S7</span><span>OPC UA</span><span>IEC 61850</span><span>MQTT</span><span>HTTP / REST</span></div>
+      </div>
+      <div class="intro-foot">SIMLAB · AUTHENTICATED ACCESS</div>
+    </section>
+    <section class="login-panel" aria-labelledby="login-title">
+      <h2 id="login-title">登录管理台</h2>
+      <p>请输入管理员账号和密码继续。</p>
+      <!--LOGIN_ERROR-->
+      <form method="post" action="/login">
+        <label for="username">登录账号<input id="username" name="username" type="text" autocomplete="username" required autofocus placeholder="请输入登录账号"></label>
+        <div class="form-field"><label for="password">登录密码</label><span class="password-row"><input id="password" name="password" type="password" autocomplete="current-password" required placeholder="请输入登录密码"><button id="toggle-login-password" class="password-toggle" type="button" aria-controls="password" aria-pressed="false">显示</button></span></div>
+        <button class="login-submit" type="submit">登录并进入工作台</button>
+      </form>
+      <div class="session-note"><strong>安全会话</strong><br>登录状态保存在 HttpOnly Cookie 中，有效期 8 小时；退出登录后立即失效。</div>
+    </section>
+  </main>
+  <script>
+    const passwordInput = document.getElementById("password");
+    const passwordToggle = document.getElementById("toggle-login-password");
+    passwordToggle.addEventListener("click", function () {
+      const reveal = passwordInput.type === "password";
+      passwordInput.type = reveal ? "text" : "password";
+      passwordToggle.textContent = reveal ? "隐藏" : "显示";
+      passwordToggle.setAttribute("aria-pressed", String(reveal));
+      passwordInput.focus();
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+.DS_Store
+.env
+build/
+dist/*
+!dist/.gitkeep
+*.app
+*.zip
+*.tar.gz
+iot-device-simulator
+point-definitions.json
+runtime-config.json
+*.cookies

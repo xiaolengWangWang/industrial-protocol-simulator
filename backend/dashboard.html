@@ -1,0 +1,2209 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>设备管理台</title>
+  <style>
+    :root {
+      --bg: #061a33;
+      --surface: #10151d;
+      --surface-2: #151c26;
+      --surface-3: #1a2330;
+      --line: #273241;
+      --line-soft: #202a37;
+      --text: #ecf2f8;
+      --muted: #8e9cac;
+      --accent: #5ee6a8;
+      --accent-2: #3bb9ff;
+      --warning: #ffbd59;
+      --danger: #ff6b7a;
+      --purple: #a88bff;
+      --radius: 14px;
+      --shadow: 0 18px 50px rgba(0, 0, 0, .28);
+      font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { background: #041428; }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      min-height: 100vh;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 8% -10%, rgba(24, 119, 255, .38), transparent 32rem),
+        radial-gradient(circle at 92% 8%, rgba(0, 214, 255, .20), transparent 30rem),
+        linear-gradient(rgba(71, 150, 255, .055) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(71, 150, 255, .055) 1px, transparent 1px),
+        linear-gradient(160deg, #061a33 0%, #08264a 48%, #041428 100%);
+      background-size: auto, auto, 42px 42px, 42px 42px, auto;
+      background-attachment: fixed;
+    }
+
+    button, input, select, textarea {
+      color: inherit;
+      font: inherit;
+    }
+
+    button { cursor: pointer; }
+
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible {
+      outline: 2px solid var(--accent-2);
+      outline-offset: 2px;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      min-height: 70px;
+      padding: 0 30px;
+      border-bottom: 1px solid rgba(62, 132, 224, .34);
+      background: rgba(4, 20, 40, .86);
+      backdrop-filter: blur(18px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      display: grid;
+      width: 38px;
+      height: 38px;
+      place-items: center;
+      border: 1px solid rgba(94, 230, 168, .48);
+      border-radius: 11px;
+      color: var(--accent);
+      background: rgba(94, 230, 168, .08);
+      box-shadow: inset 0 0 22px rgba(94, 230, 168, .06);
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 17px;
+      letter-spacing: .02em;
+    }
+
+    .brand small {
+      display: block;
+      margin-top: 3px;
+      color: var(--muted);
+      font-size: 11px;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .nav-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 34px;
+      padding: 0 13px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      color: #c4d2df;
+      background: rgba(16, 21, 29, .85);
+      font-size: 12px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    .nav-link:hover {
+      border-color: rgba(59, 185, 255, .5);
+      color: var(--accent-2);
+    }
+
+    .nav-link.active {
+      border-color: rgba(59, 185, 255, .62);
+      color: #e9f7ff;
+      background: rgba(28, 112, 204, .24);
+    }
+
+    .logout-form { margin: 0; }
+    .logout-form .nav-link { cursor: pointer; }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 34px;
+      padding: 0 12px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      background: rgba(16, 21, 29, .85);
+      font-size: 12px;
+    }
+
+    .live-pill .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .live-pill.ok .dot {
+      background: var(--accent);
+      box-shadow: 0 0 0 4px rgba(94, 230, 168, .1);
+    }
+
+    .live-pill.error .dot { background: var(--danger); }
+
+    .main {
+      width: min(1560px, calc(100% - 40px));
+      margin: 0 auto;
+      padding: 24px 0 48px;
+    }
+
+    .toolbar {
+      display: grid;
+      grid-template-columns: minmax(260px, 1fr) minmax(320px, 1.2fr) auto;
+      gap: 12px;
+      align-items: end;
+      margin-bottom: 18px;
+    }
+
+    .toolbar.device-toolbar {
+      grid-template-columns: minmax(260px, 1fr) auto;
+    }
+
+    .toolbar-group {
+      min-width: 0;
+    }
+
+    .field-label {
+      display: block;
+      margin: 0 0 7px 2px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .field-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .input,
+    .select,
+    .textarea {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      color: var(--text);
+      background: var(--surface);
+      transition: border-color .16s ease, background .16s ease;
+    }
+
+    .input,
+    .select {
+      min-height: 38px;
+      padding: 0 11px;
+    }
+
+    .textarea {
+      min-height: 132px;
+      padding: 11px;
+      resize: vertical;
+      font-family: "SFMono-Regular", Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    .input:hover,
+    .select:hover,
+    .textarea:hover { border-color: #39485b; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 38px;
+      padding: 0 14px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      color: var(--text);
+      background: var(--surface-2);
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      transition: transform .12s ease, border-color .12s ease, background .12s ease;
+    }
+
+    .btn:hover {
+      border-color: #425369;
+      background: var(--surface-3);
+      transform: translateY(-1px);
+    }
+
+    .btn-primary {
+      border-color: rgba(94, 230, 168, .42);
+      color: #07120e;
+      background: var(--accent);
+    }
+
+    .btn-primary:hover {
+      border-color: var(--accent);
+      background: #79edb9;
+    }
+
+    .btn-small {
+      min-height: 31px;
+      padding: 0 10px;
+      font-size: 12px;
+    }
+
+    .btn-icon {
+      width: 38px;
+      padding: 0;
+      font-size: 17px;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .metric {
+      position: relative;
+      overflow: hidden;
+      min-height: 98px;
+      padding: 16px;
+      border: 1px solid var(--line-soft);
+      border-radius: var(--radius);
+      background: linear-gradient(145deg, rgba(21, 28, 38, .94), rgba(13, 18, 25, .94));
+      box-shadow: 0 10px 30px rgba(0, 0, 0, .14);
+    }
+
+    .metric::after {
+      position: absolute;
+      right: -24px;
+      bottom: -38px;
+      width: 86px;
+      height: 86px;
+      border-radius: 50%;
+      background: rgba(59, 185, 255, .05);
+      content: "";
+    }
+
+    .metric-label {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .metric-value {
+      margin-top: 11px;
+      font-size: 27px;
+      font-weight: 760;
+      letter-spacing: -.03em;
+    }
+
+    .metric-unit {
+      margin-left: 5px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: 310px minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .panel {
+      border: 1px solid var(--line-soft);
+      border-radius: var(--radius);
+      background: rgba(16, 21, 29, .94);
+      box-shadow: var(--shadow);
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 57px;
+      padding: 0 17px;
+      border-bottom: 1px solid var(--line-soft);
+    }
+
+    .panel-head h2,
+    .panel-head h3 {
+      margin: 0;
+      font-size: 14px;
+      letter-spacing: .01em;
+    }
+
+    .panel-subtitle {
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .device-list {
+      display: grid;
+      gap: 8px;
+      padding: 10px;
+    }
+
+    .device-button {
+      display: block;
+      width: 100%;
+      padding: 12px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      text-align: left;
+      background: transparent;
+      transition: border-color .14s ease, background .14s ease;
+    }
+
+    .device-button:hover {
+      border-color: var(--line);
+      background: var(--surface-2);
+    }
+
+    .device-button.active {
+      border-color: rgba(59, 185, 255, .42);
+      background: linear-gradient(100deg, rgba(59, 185, 255, .12), rgba(59, 185, 255, .035));
+    }
+
+    .device-title-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .device-name {
+      overflow: hidden;
+      font-size: 13px;
+      font-weight: 700;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .device-meta {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .status-dot.good { background: var(--accent); }
+    .status-dot.warn { background: var(--warning); }
+    .status-dot.bad { background: var(--danger); }
+
+    .detail-empty {
+      display: grid;
+      min-height: 420px;
+      place-items: center;
+      color: var(--muted);
+    }
+
+    .detail-content { min-width: 0; }
+
+    .device-hero {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 24px;
+      padding: 20px 20px 17px;
+      border-bottom: 1px solid var(--line-soft);
+    }
+
+    .device-hero h2 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: -.02em;
+    }
+
+    .device-description {
+      margin: 7px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .hero-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: 11px;
+      white-space: nowrap;
+    }
+
+    .config-strip {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr auto;
+      gap: 10px;
+      align-items: end;
+      padding: 15px 20px;
+      border-bottom: 1px solid var(--line-soft);
+      background: rgba(21, 28, 38, .45);
+    }
+
+    .switch-field {
+      display: flex;
+      align-items: center;
+      min-height: 38px;
+      gap: 10px;
+      padding: 0 11px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: var(--surface);
+      font-size: 12px;
+    }
+
+    .switch-field input {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+    }
+
+    .section-title {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 17px 20px 10px;
+    }
+
+    .section-title h3 {
+      margin: 0;
+      font-size: 13px;
+    }
+
+    .section-title span {
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      padding: 0 12px 14px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    th {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      text-align: left;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 10px;
+      border-bottom: 1px solid rgba(39, 50, 65, .55);
+      vertical-align: middle;
+    }
+
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr:hover { background: rgba(255, 255, 255, .015); }
+
+    .point-name {
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .point-id {
+      color: var(--muted);
+      font-family: "SFMono-Regular", Consolas, monospace;
+      font-size: 10px;
+    }
+
+    .point-id { margin-top: 3px; }
+
+    .quality {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 7px;
+      border-radius: 999px;
+      background: rgba(94, 230, 168, .07);
+      color: var(--accent);
+      font-size: 10px;
+      text-transform: uppercase;
+    }
+
+    .quality.bad {
+      color: var(--danger);
+      background: rgba(255, 107, 122, .08);
+    }
+
+    .quality.uncertain {
+      color: var(--warning);
+      background: rgba(255, 189, 89, .08);
+    }
+
+    .value-editor {
+      display: flex;
+      min-width: 190px;
+      gap: 7px;
+    }
+
+    .value-editor .input,
+    .value-editor .select {
+      min-height: 32px;
+      padding: 0 8px;
+      font-size: 12px;
+    }
+
+    .point-toolbar {
+      display: grid;
+      grid-template-columns: minmax(220px, 1fr) minmax(160px, 220px) auto;
+      gap: 8px;
+      align-items: center;
+      padding: 0 20px 12px;
+    }
+
+    .point-filter-count {
+      color: var(--muted);
+      font-size: 11px;
+      white-space: nowrap;
+    }
+
+    .point-category {
+      display: inline-flex;
+      margin-top: 4px;
+      padding: 2px 6px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: 9px;
+    }
+
+    .point-note {
+      min-width: 260px;
+      max-width: 400px;
+      color: var(--muted);
+      font-size: 10px;
+      line-height: 1.55;
+    }
+
+    .logic-code {
+      display: block;
+      margin-top: 4px;
+      color: #9fb8d6;
+      font-family: "SFMono-Regular", Consolas, monospace;
+      overflow-wrap: anywhere;
+    }
+
+    .dependency-list {
+      display: block;
+      margin-top: 3px;
+      color: #778aa1;
+      font-family: "SFMono-Regular", Consolas, monospace;
+      overflow-wrap: anywhere;
+    }
+
+    @media (max-width: 760px) {
+      .point-toolbar {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .mode-note {
+      margin: -2px 20px 16px;
+      padding: 9px 11px;
+      border: 1px solid rgba(255, 189, 89, .22);
+      border-radius: 8px;
+      color: #d7b575;
+      background: rgba(255, 189, 89, .05);
+      font-size: 11px;
+    }
+
+    /* Device operations and runtime creation */
+    .toolbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 9px;
+    }
+
+    .workspace > aside.panel {
+      position: sticky;
+      top: 96px;
+      overflow: hidden;
+      max-height: calc(100vh - 118px);
+    }
+
+    .device-list-toolbar {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 8px;
+      align-items: center;
+      padding: 11px 12px 2px;
+    }
+
+    .device-list-toolbar .input { min-height: 38px; }
+
+    .runtime-label {
+      display: inline-flex;
+      align-items: center;
+      min-height: 26px;
+      padding: 0 8px;
+      border: 1px solid rgba(59, 185, 255, .24);
+      border-radius: 999px;
+      color: #8dccf4;
+      background: rgba(59, 185, 255, .06);
+      font-size: 10px;
+      font-weight: 750;
+      white-space: nowrap;
+    }
+
+    .device-list {
+      max-height: calc(100vh - 205px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
+    .device-protocol {
+      display: inline-flex;
+      max-width: 125px;
+      min-height: 23px;
+      align-items: center;
+      padding: 0 7px;
+      border: 1px solid rgba(168, 139, 255, .24);
+      border-radius: 999px;
+      color: #c3afff;
+      background: rgba(168, 139, 255, .06);
+      font-size: 9px;
+      font-weight: 750;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .device-list-empty {
+      padding: 32px 16px;
+      color: var(--muted);
+      text-align: center;
+      font-size: 12px;
+    }
+
+    .device-overview-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      padding: 15px 20px;
+      border-bottom: 1px solid var(--line-soft);
+      background: rgba(21, 28, 38, .42);
+    }
+
+    .device-overview-item {
+      min-width: 0;
+      padding: 12px;
+      border: 1px solid var(--line-soft);
+      border-radius: 10px;
+      background: rgba(9, 14, 21, .36);
+    }
+
+    .device-overview-item span {
+      display: block;
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 750;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+    }
+
+    .device-overview-item strong,
+    .device-overview-item code {
+      display: block;
+      margin-top: 7px;
+      color: var(--text);
+      font-size: 12px;
+      overflow-wrap: anywhere;
+    }
+
+    .device-overview-item code {
+      color: #9fc7e8;
+      font-family: "SFMono-Regular", Consolas, monospace;
+    }
+
+    .device-overview-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      padding: 0 20px 16px;
+      border-bottom: 1px solid var(--line-soft);
+      background: rgba(21, 28, 38, .42);
+    }
+
+    .section-title-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .operation-dialog {
+      width: min(760px, calc(100vw - 28px));
+      max-height: min(88vh, 860px);
+      padding: 0;
+      overflow: hidden;
+      border: 1px solid rgba(75, 119, 169, .45);
+      border-radius: 18px;
+      color: var(--text);
+      background: #0c1725;
+      box-shadow: 0 32px 90px rgba(0, 0, 0, .58);
+    }
+
+    .operation-dialog.dialog-wide { width: min(920px, calc(100vw - 28px)); }
+
+    .operation-dialog::backdrop {
+      background: rgba(1, 8, 17, .78);
+      backdrop-filter: blur(7px);
+    }
+
+    .dialog-shell {
+      display: grid;
+      max-height: min(88vh, 860px);
+      grid-template-rows: auto minmax(0, 1fr) auto;
+    }
+
+    .dialog-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 20px 22px 17px;
+      border-bottom: 1px solid var(--line-soft);
+      background: linear-gradient(120deg, rgba(22, 57, 94, .5), rgba(13, 26, 42, .4));
+    }
+
+    .dialog-head h2 { margin: 0; font-size: 19px; }
+    .dialog-head p { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+
+    .dialog-close {
+      display: grid;
+      flex: 0 0 auto;
+      width: 36px;
+      height: 36px;
+      place-items: center;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      color: var(--muted);
+      background: var(--surface);
+      font-size: 18px;
+    }
+
+    .dialog-body {
+      overflow-y: auto;
+      padding: 21px 22px;
+    }
+
+    .dialog-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 15px;
+    }
+
+    .dialog-field { min-width: 0; }
+    .dialog-field.span-2 { grid-column: 1 / -1; }
+    .dialog-field .field-label { margin-left: 0; }
+    .dialog-field .textarea { min-height: 96px; font-family: inherit; }
+
+    .dialog-checks {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      grid-column: 1 / -1;
+    }
+
+    .dialog-check {
+      display: inline-flex;
+      min-height: 40px;
+      align-items: center;
+      gap: 9px;
+      padding: 0 12px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: rgba(16, 21, 29, .72);
+      font-size: 12px;
+    }
+
+    .dialog-check input { width: 16px; height: 16px; accent-color: var(--accent); }
+
+    .dialog-note {
+      grid-column: 1 / -1;
+      padding: 11px 13px;
+      border: 1px solid rgba(255, 189, 89, .22);
+      border-radius: 9px;
+      color: #d8ba82;
+      background: rgba(255, 189, 89, .05);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 9px;
+      padding: 15px 22px;
+      border-top: 1px solid var(--line-soft);
+      background: rgba(9, 17, 27, .92);
+    }
+
+    .guide-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .guide-card {
+      padding: 15px;
+      border: 1px solid var(--line-soft);
+      border-radius: 11px;
+      background: rgba(21, 28, 38, .62);
+    }
+
+    .guide-step {
+      display: grid;
+      width: 28px;
+      height: 28px;
+      place-items: center;
+      border-radius: 8px;
+      color: #031126;
+      background: var(--accent-2);
+      font-size: 12px;
+      font-weight: 850;
+    }
+
+    .guide-card h3 { margin: 11px 0 6px; font-size: 14px; }
+    .guide-card p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
+
+
+    @media (max-width: 960px) {
+      .workspace > aside.panel { position: static; max-height: none; }
+      .device-list { max-height: 430px; }
+      .guide-grid,
+      .device-overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 680px) {
+      .toolbar-actions { display: grid; grid-template-columns: 1fr 1fr; }
+      .toolbar-actions .btn:last-child { grid-column: 1 / -1; }
+      .dialog-grid,
+      .guide-grid { grid-template-columns: 1fr; }
+      .dialog-field.span-2,
+      .dialog-checks { grid-column: auto; }
+      .device-overview-grid { grid-template-columns: 1fr; }
+      .dialog-actions { flex-direction: column-reverse; }
+      .dialog-actions .btn { width: 100%; }
+    }
+
+    .lower-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(360px, .8fr);
+      gap: 16px;
+      margin-top: 16px;
+    }
+
+    .lower-grid.device-events {
+      grid-template-columns: 1fr;
+    }
+
+    .events-wrap {
+      max-height: 430px;
+      overflow: auto;
+      padding: 0 12px 12px;
+    }
+
+    .event-message { max-width: 420px; }
+    .event-time { color: var(--muted); white-space: nowrap; }
+    .event-source { color: var(--accent-2); font-family: monospace; }
+
+    .level {
+      display: inline-block;
+      min-width: 42px;
+      padding: 3px 5px;
+      border-radius: 5px;
+      color: var(--accent);
+      background: rgba(94, 230, 168, .07);
+      text-align: center;
+      font-size: 9px;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+
+    .level.warn {
+      color: var(--warning);
+      background: rgba(255, 189, 89, .08);
+    }
+
+    .level.error {
+      color: var(--danger);
+      background: rgba(255, 107, 122, .08);
+    }
+
+    .toast-stack {
+      position: fixed;
+      right: 22px;
+      bottom: 22px;
+      z-index: 50;
+      display: grid;
+      width: min(360px, calc(100vw - 44px));
+      gap: 8px;
+    }
+
+    .toast {
+      padding: 12px 14px;
+      border: 1px solid var(--line);
+      border-left: 3px solid var(--accent);
+      border-radius: 9px;
+      background: rgba(18, 24, 33, .97);
+      box-shadow: var(--shadow);
+      font-size: 12px;
+      animation: toast-in .18s ease;
+    }
+
+    .toast.error { border-left-color: var(--danger); }
+
+    @keyframes toast-in {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .skeleton {
+      min-height: 14px;
+      border-radius: 5px;
+      background: linear-gradient(90deg, #151c26, #1b2532, #151c26);
+      background-size: 180% 100%;
+      animation: shimmer 1.4s infinite;
+    }
+
+    @keyframes shimmer {
+      to { background-position: -180% 0; }
+    }
+
+    @media (max-width: 1120px) {
+      .metrics { grid-template-columns: repeat(3, 1fr); }
+      .lower-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 840px) {
+      .topbar { padding: 0 16px; }
+      .brand small { display: none; }
+      .main { width: min(100% - 24px, 1560px); padding-top: 14px; }
+      .toolbar { grid-template-columns: 1fr; }
+      .toolbar .btn-icon { width: 100%; }
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+      .workspace { grid-template-columns: 1fr; }
+      .device-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .config-strip { grid-template-columns: 1fr 1fr; }
+    }
+
+    @media (max-width: 560px) {
+      .live-pill span:last-child { display: none; }
+      .brand > div:last-child { display: none; }
+      .top-actions { gap: 6px; }
+      .nav-link { padding: 0 9px; }
+      .metrics { grid-template-columns: 1fr 1fr; }
+      .metric { min-height: 86px; }
+      .metric-value { font-size: 23px; }
+      .device-list { grid-template-columns: 1fr; }
+      .device-hero { display: block; }
+      .hero-status { width: fit-content; margin-top: 14px; }
+      .config-strip { grid-template-columns: 1fr; }
+    }
+
+    body {
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    .topbar {
+      min-height: 76px;
+      padding: 0 32px;
+    }
+
+    .brand-mark { width: 42px; height: 42px; font-size: 20px; }
+    .brand h1 { font-size: 20px; }
+    .brand small { font-size: 12px; }
+    .nav-link,
+    .live-pill { min-height: 40px; font-size: 14px; }
+    .nav-link { padding: 0 16px; }
+    .live-pill { padding: 0 14px; }
+
+    .main {
+      width: min(1680px, calc(100% - 48px));
+      padding: 30px 0 64px;
+    }
+
+    .toolbar { gap: 16px; margin-bottom: 22px; }
+    .field-label { margin-bottom: 9px; font-size: 12px; }
+    .field-row { gap: 10px; }
+    .input,
+    .select { min-height: 44px; padding: 0 14px; font-size: 14px; }
+    .textarea { padding: 14px; font-size: 14px; }
+    .btn { min-height: 44px; padding: 0 17px; font-size: 14px; }
+    .btn-small { min-height: 36px; padding: 0 12px; font-size: 13px; }
+    .btn-icon { width: 44px; font-size: 20px; }
+
+    .metrics { gap: 16px; margin-bottom: 22px; }
+    .metric { min-height: 114px; padding: 20px; }
+    .metric-label { font-size: 13px; }
+    .metric-value { margin-top: 12px; font-size: 32px; }
+    .metric-unit { font-size: 13px; }
+    #metric-scenario { margin-top: 15px !important; font-size: 22px !important; }
+
+    .workspace {
+      grid-template-columns: 340px minmax(0, 1fr);
+      gap: 20px;
+    }
+
+    .panel-head { min-height: 64px; padding: 0 20px; }
+    .panel-head h2,
+    .panel-head h3 { font-size: 16px; }
+    .panel-subtitle { font-size: 13px; }
+    .device-list { gap: 10px; padding: 12px; }
+    .device-button { padding: 15px; }
+    .device-name { font-size: 15px; }
+    .device-meta { font-size: 13px; }
+
+    .device-hero { padding: 24px 24px 20px; }
+    .device-hero h2 { font-size: 24px; }
+    .device-description { margin-top: 9px; font-size: 14px; line-height: 1.6; }
+    .hero-status { padding: 8px 12px; font-size: 13px; }
+    .config-strip { gap: 12px; padding: 18px 24px; }
+    .switch-field { min-height: 44px; padding: 0 14px; font-size: 14px; }
+    .section-title { padding: 22px 24px 12px; }
+    .section-title h3 { font-size: 16px; }
+    .section-title span { font-size: 13px; }
+
+    .point-toolbar {
+      grid-template-columns: minmax(280px, 1fr) minmax(190px, 240px) auto;
+      gap: 10px;
+      padding: 0 24px 16px;
+    }
+
+    .point-filter-count { font-size: 12px; }
+    .table-wrap { padding: 0 16px 18px; }
+    table { font-size: 13px; }
+    th { padding: 12px 14px; font-size: 12px; }
+    td { padding: 13px 14px; }
+    .point-id { font-size: 12px; }
+    .quality { min-height: 26px; padding: 0 9px; font-size: 11px; }
+    .value-editor { min-width: 210px; gap: 9px; }
+    .value-editor .input,
+    .value-editor .select { min-height: 38px; padding: 0 10px; font-size: 13px; }
+    .point-category { padding: 3px 8px; font-size: 11px; }
+    .point-note { min-width: 300px; font-size: 12px; line-height: 1.65; }
+    .mode-note { padding: 11px 13px; font-size: 13px; line-height: 1.55; }
+    .lower-grid { gap: 20px; margin-top: 20px; }
+    .events-wrap { padding: 0 16px 16px; }
+    .level { min-width: 48px; min-height: 24px; font-size: 11px; }
+    .toast { padding: 14px 16px; font-size: 13px; }
+
+    .simulation-callout {
+      display: flex;
+      min-height: 82px;
+      margin-bottom: 22px;
+      padding: 16px 18px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      border: 1px solid rgba(94, 230, 168, .26);
+      border-radius: var(--radius);
+      background: linear-gradient(120deg, rgba(23, 104, 103, .18), rgba(12, 31, 52, .8));
+      box-shadow: 0 12px 32px rgba(0, 8, 24, .16);
+    }
+
+    .simulation-callout-copy {
+      display: flex;
+      min-width: 0;
+      align-items: center;
+      gap: 15px;
+    }
+
+    .simulation-kicker {
+      display: inline-flex;
+      min-height: 30px;
+      padding: 0 10px;
+      flex: 0 0 auto;
+      align-items: center;
+      border: 1px solid rgba(94, 230, 168, .3);
+      border-radius: 999px;
+      color: var(--accent);
+      background: rgba(94, 230, 168, .07);
+      font-size: 11px;
+      font-weight: 850;
+      letter-spacing: .08em;
+    }
+
+    .simulation-callout strong { display: block; font-size: 15px; }
+    .simulation-callout p { margin: 5px 0 0; color: #9fb6ca; font-size: 13px; line-height: 1.6; }
+    .simulation-callout > .btn { flex: 0 0 auto; }
+
+    @media (max-width: 1240px) {
+      .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .workspace { grid-template-columns: 310px minmax(0, 1fr); }
+    }
+
+    @media (max-width: 960px) {
+      .topbar { padding: 0 18px; }
+      .main { width: min(100% - 28px, 1680px); padding-top: 20px; }
+      .toolbar,
+      .toolbar.device-toolbar { grid-template-columns: 1fr; }
+      .toolbar .btn-icon { width: 100%; }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .workspace { grid-template-columns: 1fr; }
+      .device-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .config-strip { grid-template-columns: 1fr 1fr; }
+      .point-toolbar { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 640px) {
+      .topbar { min-height: auto; padding: 10px 12px; flex-wrap: wrap; gap: 10px; }
+      .brand { width: 100%; }
+      .brand > div:last-child { display: block; }
+      .brand small { display: none; }
+      .top-actions { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+      .top-actions > .nav-link,
+      .logout-form .nav-link { width: 100%; justify-content: center; }
+      .logout-form { min-width: 0; }
+      .nav-link { min-height: 38px; padding: 0 8px; font-size: 13px; }
+      .live-pill { min-height: 38px; padding: 0 10px; grid-column: 1 / 3; justify-content: center; font-size: 13px; }
+      .live-pill span:last-child { display: inline; }
+      #refresh-button { width: 100%; grid-column: 3; }
+      .main { width: calc(100% - 20px); padding: 14px 0 40px; }
+      .toolbar-actions .btn:last-child { grid-column: auto; }
+      .simulation-callout { padding: 16px; align-items: stretch; flex-direction: column; }
+      .simulation-callout-copy { align-items: flex-start; flex-direction: column; gap: 10px; }
+      .simulation-callout > .btn { width: 100%; }
+      .metrics { gap: 10px; }
+      .metrics .metric:last-child { grid-column: 1 / -1; }
+      .metric { min-height: 104px; padding: 16px; }
+      .metric-value { font-size: 28px; }
+      .device-list { grid-template-columns: 1fr; }
+      .device-hero { padding: 20px; }
+      .config-strip { grid-template-columns: 1fr; padding: 16px 20px; }
+      .section-title { padding: 20px 20px 12px; }
+      .point-toolbar { padding: 0 20px 14px; }
+      .panel-head { min-height: 60px; padding: 0 16px; }
+      .table-wrap { padding: 0 10px 14px; }
+      .detail-content table { min-width: 980px; }
+      .events-wrap table { min-width: 700px; }
+    }
+
+    @media (max-width: 420px) {
+      .metrics { grid-template-columns: 1fr; }
+      .metrics .metric:last-child { grid-column: auto; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        scroll-behavior: auto !important;
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">IO</div>
+      <div>
+        <h1>设备管理台</h1>
+        <small>SIMLAB · DEVICE RUNTIME</small>
+      </div>
+    </div>
+    <div class="top-actions">
+      <a class="nav-link active" href="/" aria-current="page">设备管理</a>
+      <a class="nav-link" href="/protocols">协议管理</a>
+      <form class="logout-form" method="post" action="/logout"><button class="nav-link" type="submit">退出登录</button></form>
+      <div id="live-status" class="live-pill" role="status">
+        <span class="dot"></span>
+        <span>正在连接</span>
+      </div>
+      <button id="refresh-button" class="btn btn-icon" type="button" aria-label="立即刷新" title="立即刷新">↻</button>
+    </div>
+  </header>
+
+  <main class="main">
+    <section class="toolbar device-toolbar" aria-label="设备控制">
+      <div class="toolbar-group">
+        <label class="field-label" for="scenario-select">全局运行场景</label>
+        <div class="field-row">
+          <select id="scenario-select" class="select">
+            <option value="normal">正常运行</option>
+            <option value="high-load">高负载与噪声</option>
+            <option value="network-fault">网络故障</option>
+            <option value="stale-data">数据停滞</option>
+          </select>
+          <button id="apply-scenario" class="btn" type="button">应用到全部设备</button>
+        </div>
+      </div>
+      <div class="toolbar-actions">
+        <button id="open-device-dialog" class="btn btn-primary" type="button">＋ 新增设备</button>
+        <button id="manual-refresh" class="btn" type="button">同步设备状态</button>
+      </div>
+    </section>
+
+    <section class="simulation-callout" aria-labelledby="simulation-title">
+      <div class="simulation-callout-copy">
+        <span class="simulation-kicker">物理模型</span>
+        <div>
+          <strong id="simulation-title">物理联动仿真已启用</strong>
+          <p>写入阀门开度、泵启停或频率后，流量、压差、温差、热量与功率会按设备惯性逐步变化。</p>
+        </div>
+      </div>
+      <button id="open-usage-dialog" class="btn" type="button">查看联动规则</button>
+    </section>
+
+    <section class="metrics" aria-label="运行指标">
+      <article class="metric">
+        <div class="metric-label">可用设备</div>
+        <div id="metric-devices" class="metric-value">—</div>
+      </article>
+      <article class="metric">
+        <div class="metric-label">设备点位</div>
+        <div id="metric-connections" class="metric-value">—</div>
+      </article>
+      <article class="metric">
+        <div class="metric-label">可写点位</div>
+        <div id="metric-requests" class="metric-value">—</div>
+      </article>
+      <article class="metric">
+        <div class="metric-label">异常质量</div>
+        <div id="metric-errors" class="metric-value">—</div>
+      </article>
+      <article class="metric">
+        <div class="metric-label">当前场景</div>
+        <div id="metric-scenario" class="metric-value">—</div>
+      </article>
+    </section>
+
+    <section class="workspace">
+      <aside class="panel">
+        <div class="panel-head">
+          <h2>模拟设备</h2>
+          <span id="device-count" class="panel-subtitle">载入中</span>
+        </div>
+        <div class="device-list-toolbar">
+          <input id="device-search" class="input" type="search" placeholder="搜索设备、ID 或协议" aria-label="搜索设备">
+          <span class="runtime-label">运行时</span>
+        </div>
+        <div id="device-list" class="device-list">
+          <div class="skeleton" style="height:62px"></div>
+          <div class="skeleton" style="height:62px"></div>
+          <div class="skeleton" style="height:62px"></div>
+        </div>
+      </aside>
+
+      <section id="device-detail" class="panel detail-content">
+        <div class="detail-empty">正在载入设备模型…</div>
+      </section>
+    </section>
+
+    <section class="lower-grid device-events">
+      <section class="panel">
+        <div class="panel-head">
+          <h3>设备事件</h3>
+          <span id="last-sync" class="panel-subtitle">尚未同步</span>
+        </div>
+        <div class="events-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>时间</th>
+                <th>级别</th>
+                <th>来源</th>
+                <th>事件</th>
+              </tr>
+            </thead>
+            <tbody id="event-body">
+              <tr><td colspan="4"><div class="skeleton" style="height:28px"></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+    </section>
+
+  </main>
+
+  <dialog id="usage-dialog" class="operation-dialog dialog-wide">
+    <div class="dialog-shell">
+      <div class="dialog-head">
+        <div><h2>设备管理操作指南</h2><p>从设备选择、状态调整到自定义点位，常用操作都可以在当前页面完成。</p></div>
+        <button class="dialog-close" type="button" data-close-dialog aria-label="关闭">×</button>
+      </div>
+      <div class="dialog-body">
+        <div class="guide-grid">
+          <article class="guide-card"><span class="guide-step">1</span><h3>选择设备</h3><p>使用左侧搜索快速定位默认的 10 台设备或运行时新增设备，点击卡片查看实时点位。</p></article>
+          <article class="guide-card"><span class="guide-step">2</span><h3>调整运行状态</h3><p>进入“设备设置”切换 enabled、mode 与 fault。顶部场景会同时作用于全部设备。</p></article>
+          <article class="guide-card"><span class="guide-step">3</span><h3>扩展模型</h3><p>点击“新增设备”创建测试设备；在设备详情内点击“新增点位”补充自定义采集或控制字段。</p></article>
+          <article class="guide-card"><span class="guide-step">4</span><h3>观察物理联动</h3><p>写入阀门开度、泵启停或频率设定后，持续观察实际反馈、流量、压差、温差、热量和功率的惯性变化。</p></article>
+        </div>
+        <div class="dialog-note">阀门联动：开大阀门后实际开度逐步上升，流量和供热量随之增加；固定泵频率下，阀门阻力减小，供回压差通常会下降。关阀时变化方向相反，温度和累计量不会瞬时跳变。</div>
+        <div class="dialog-note">泵组联动：提高频率会增加流量和压差，泵功率按频率三次方近似增长；停泵后频率反馈、流量、压差、功率和热量会按设备惯性逐步衰减。</div>
+        <div class="dialog-note">一次侧旁通：开大旁通阀会增加 <code>m_003q_p</code>，但减少参与换热的有效流量和可传递热量。直接写入主阀或分区阀会自动切换对应阀门回路为 manual，避免自动控制立即覆盖命令。</div>
+        <div class="dialog-note">运行时创建：自定义设备与点位保存在当前进程内，服务重启后恢复为默认 10 台设备。适合接口联调和临时模拟，不替代持久化配置。</div>
+        <div class="dialog-note">访问控制：页面与 API 由登录会话统一保护，操作请求会自动携带当前会话；会话失效后系统会返回登录页。</div>
+      </div>
+      <div class="dialog-actions"><button class="btn btn-primary" type="button" data-close-dialog>知道了</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="create-device-dialog" class="operation-dialog">
+    <form id="create-device-form" class="dialog-shell">
+      <div class="dialog-head">
+        <div><h2>新增模拟设备</h2><p>创建一个独立设备模型，随后可继续添加所需点位。</p></div>
+        <button class="dialog-close" type="button" data-close-dialog aria-label="关闭">×</button>
+      </div>
+      <div class="dialog-body">
+        <div class="dialog-grid">
+          <div class="dialog-field"><label class="field-label" for="create-device-id">设备 ID</label><input id="create-device-id" class="input" required maxlength="64" pattern="[A-Za-z_][A-Za-z0-9._-]*" placeholder="custom-station-11"></div>
+          <div class="dialog-field"><label class="field-label" for="create-device-name">设备名称</label><input id="create-device-name" class="input" required maxlength="80" placeholder="十一号换热站"></div>
+          <div class="dialog-field"><label class="field-label" for="create-device-protocol">主要协议</label><select id="create-device-protocol" class="select"><option value="virtual">virtual</option><option value="http">HTTP / REST</option><option value="mqtt">MQTT</option><option value="modbus">Modbus TCP</option><option value="s7">Siemens S7</option><option value="opcua">OPC UA</option></select></div>
+          <div class="dialog-field"><label class="field-label" for="create-device-endpoint">Endpoint（可选）</label><input id="create-device-endpoint" class="input" maxlength="300" placeholder="留空时自动生成 HTTP API 地址"></div>
+          <div class="dialog-field span-2"><label class="field-label" for="create-device-description">设备说明</label><textarea id="create-device-description" class="textarea" maxlength="500" placeholder="说明设备用途、现场位置或本次联调目标"></textarea></div>
+          <div class="dialog-checks"><label class="dialog-check"><input id="create-device-enabled" type="checkbox" checked> 创建后立即启用</label></div>
+          <div class="dialog-note">新设备先以空点位模型创建。提交成功后会自动选中该设备，请继续使用“新增点位”补充字段。</div>
+        </div>
+      </div>
+      <div class="dialog-actions"><button class="btn" type="button" data-close-dialog>取消</button><button class="btn btn-primary" type="submit">创建设备</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="device-settings-dialog" class="operation-dialog">
+    <form id="device-settings-form" class="dialog-shell">
+      <div class="dialog-head">
+        <div><h2>设备运行设置</h2><p id="settings-device-label">尚未选择设备</p></div>
+        <button class="dialog-close" type="button" data-close-dialog aria-label="关闭">×</button>
+      </div>
+      <div class="dialog-body">
+        <div class="dialog-grid">
+          <div class="dialog-field"><label class="field-label" for="settings-device-mode">运行模式</label><select id="settings-device-mode" class="select"><option value="auto">auto · 自动模拟</option><option value="manual">manual · 手动给定</option></select></div>
+          <div class="dialog-field"><label class="field-label" for="settings-device-fault">故障注入</label><select id="settings-device-fault" class="select"><option value="none">none · 无故障</option><option value="offline">offline · 离线</option><option value="stale">stale · 数据停滞</option><option value="noisy">noisy · 噪声</option></select></div>
+          <div class="dialog-checks"><label class="dialog-check"><input id="settings-device-enabled" type="checkbox"> 启用设备运行</label></div>
+          <div class="dialog-note">单设备设置只影响当前设备；顶部“故障场景”用于批量调整全部设备。</div>
+        </div>
+      </div>
+      <div class="dialog-actions"><button class="btn" type="button" data-close-dialog>取消</button><button class="btn btn-primary" type="submit">应用设置</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="create-point-dialog" class="operation-dialog dialog-wide">
+    <form id="create-point-form" class="dialog-shell">
+      <div class="dialog-head">
+        <div><h2>新增自定义设备点位</h2><p id="point-device-label">尚未选择设备</p></div>
+        <button class="dialog-close" type="button" data-close-dialog aria-label="关闭">×</button>
+      </div>
+      <div class="dialog-body">
+        <div class="dialog-grid">
+          <div class="dialog-field"><label class="field-label" for="create-point-id">点位 ID</label><input id="create-point-id" class="input" required maxlength="64" pattern="[A-Za-z_][A-Za-z0-9._-]*" placeholder="room_temperature"></div>
+          <div class="dialog-field"><label class="field-label" for="create-point-name">点位名称</label><input id="create-point-name" class="input" required maxlength="80" placeholder="室内温度"></div>
+          <div class="dialog-field"><label class="field-label" for="create-point-category">分类</label><input id="create-point-category" class="input" value="自定义" placeholder="自定义"></div>
+          <div class="dialog-field"><label class="field-label" for="create-point-type">数据类型</label><select id="create-point-type" class="select"><option value="float">float</option><option value="integer">integer</option><option value="boolean">boolean</option><option value="string">string</option></select></div>
+          <div class="dialog-field"><label class="field-label" for="create-point-value">初始值</label><input id="create-point-value" class="input" required value="0" placeholder="0"></div>
+          <div class="dialog-field"><label class="field-label" for="create-point-unit">单位</label><input id="create-point-unit" class="input" placeholder="℃"></div>
+          <div class="dialog-field"><label class="field-label" for="create-point-min">最小值（可选）</label><input id="create-point-min" class="input" type="number" step="any" placeholder="-50"></div>
+          <div class="dialog-field"><label class="field-label" for="create-point-max">最大值（可选）</label><input id="create-point-max" class="input" type="number" step="any" placeholder="150"></div>
+          <div class="dialog-field"><label class="field-label" for="create-point-address-protocol">地址类型</label><select id="create-point-address-protocol" class="select"><option value="http">http</option><option value="mqtt">mqtt</option><option value="modbus">modbus</option><option value="s7">s7</option><option value="opcua">opcua</option><option value="database">database</option></select></div>
+          <div class="dialog-field"><label class="field-label" for="create-point-address-value">协议地址（可选）</label><input id="create-point-address-value" class="input" placeholder="telemetry.room_temperature"></div>
+          <div class="dialog-field span-2"><label class="field-label" for="create-point-remark">点位说明</label><textarea id="create-point-remark" class="textarea" maxlength="500" placeholder="说明数据来源、写入含义或换算方式"></textarea></div>
+          <div class="dialog-checks"><label class="dialog-check"><input id="create-point-writable" type="checkbox"> 允许写入</label><label class="dialog-check"><input id="create-point-auto" type="checkbox" checked> 自动波动（仅数值型）</label></div>
+          <div class="dialog-note">自定义点位为运行时数据。数值型且启用“自动波动”时，系统会围绕初始值生成平滑变化；boolean 与 string 不支持最小值、最大值或自动波动。</div>
+        </div>
+      </div>
+      <div class="dialog-actions"><button class="btn" type="button" data-close-dialog>取消</button><button class="btn btn-primary" type="submit">创建点位</button></div>
+    </form>
+  </dialog>
+
+  <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var app = {
+        state: null,
+        selectedDeviceID: null,
+        deviceQuery: "",
+        loading: false,
+      };
+
+      var elements = {
+        liveStatus: document.getElementById("live-status"),
+        refreshButton: document.getElementById("refresh-button"),
+        manualRefresh: document.getElementById("manual-refresh"),
+        openUsageDialog: document.getElementById("open-usage-dialog"),
+        openDeviceDialog: document.getElementById("open-device-dialog"),
+        scenarioSelect: document.getElementById("scenario-select"),
+        applyScenario: document.getElementById("apply-scenario"),
+        deviceSearch: document.getElementById("device-search"),
+        deviceList: document.getElementById("device-list"),
+        deviceDetail: document.getElementById("device-detail"),
+        deviceCount: document.getElementById("device-count"),
+        eventBody: document.getElementById("event-body"),
+        lastSync: document.getElementById("last-sync"),
+        usageDialog: document.getElementById("usage-dialog"),
+        createDeviceDialog: document.getElementById("create-device-dialog"),
+        createDeviceForm: document.getElementById("create-device-form"),
+        deviceSettingsDialog: document.getElementById("device-settings-dialog"),
+        deviceSettingsForm: document.getElementById("device-settings-form"),
+        createPointDialog: document.getElementById("create-point-dialog"),
+        createPointForm: document.getElementById("create-point-form")
+      };
+
+      function escapeHTML(value) {
+        return String(value == null ? "" : value)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#039;");
+      }
+
+
+      async function apiRequest(path, options) {
+        options = options || {};
+        var headers = Object.assign({"Accept": "application/json"}, options.headers || {});
+        if (options.body != null && !headers["Content-Type"]) {
+          headers["Content-Type"] = "application/json";
+        }
+        var response = await fetch(path, Object.assign({}, options, {headers: headers}));
+        if (response.status === 401) {
+          window.location.replace("/login");
+          throw new Error("登录会话已失效");
+        }
+        var text = await response.text();
+        var data = null;
+        try {
+          data = text ? JSON.parse(text) : {};
+        } catch (error) {
+          data = {message: text || "响应不是有效 JSON"};
+        }
+        if (!response.ok) {
+          var requestError = new Error(data.message || ("HTTP " + response.status));
+          requestError.status = response.status;
+          requestError.data = data;
+          throw requestError;
+        }
+        return data;
+      }
+
+      function setConnection(ok, message) {
+        elements.liveStatus.className = "live-pill " + (ok ? "ok" : "error");
+        elements.liveStatus.querySelector("span:last-child").textContent = message;
+      }
+
+      function toast(message, isError) {
+        var item = document.createElement("div");
+        item.className = "toast" + (isError ? " error" : "");
+        item.textContent = message;
+        document.getElementById("toast-stack").appendChild(item);
+        window.setTimeout(function () {
+          item.remove();
+        }, 3600);
+      }
+
+      function openDialog(dialog) {
+        if (!dialog) {
+          return;
+        }
+        if (typeof dialog.showModal === "function") {
+          if (!dialog.open) {
+            dialog.showModal();
+          }
+          return;
+        }
+        dialog.setAttribute("open", "");
+      }
+
+      function closeDialog(dialog) {
+        if (!dialog) {
+          return;
+        }
+        if (typeof dialog.close === "function") {
+          if (dialog.open) {
+            dialog.close();
+          }
+          return;
+        }
+        dialog.removeAttribute("open");
+      }
+
+      function showRequestError(prefix, error) {
+        if (error.status === 401) {
+          window.location.replace("/login");
+          return;
+        }
+        toast(prefix + "：" + error.message, true);
+      }
+
+      function parsePointValue(type, rawValue) {
+        if (type === "boolean") {
+          if (rawValue !== "true" && rawValue !== "false") {
+            throw new Error("boolean 初始值必须是 true 或 false");
+          }
+          return rawValue === "true";
+        }
+        if (type === "string") {
+          return rawValue;
+        }
+        var number = Number(rawValue);
+        if (!Number.isFinite(number)) {
+          throw new Error("请输入有效的数值初始值");
+        }
+        if (type === "integer" && !Number.isInteger(number)) {
+          throw new Error("integer 初始值必须是整数");
+        }
+        return number;
+      }
+
+      function formatNumber(value) {
+        return new Intl.NumberFormat("zh-CN").format(value || 0);
+      }
+
+      function formatTime(value) {
+        if (!value || String(value).indexOf("0001-") === 0) {
+          return "—";
+        }
+        var date = new Date(value);
+        return date.toLocaleTimeString("zh-CN", {hour12: false});
+      }
+
+      function statusOf(device) {
+        if (!device.enabled) {
+          return {label: "已停用", tone: "bad"};
+        }
+        if (device.fault === "offline") {
+          return {label: "离线故障", tone: "bad"};
+        }
+        if (device.fault === "stale") {
+          return {label: "数据停滞", tone: "warn"};
+        }
+        if (device.fault === "noisy") {
+          return {label: "噪声注入", tone: "warn"};
+        }
+        return {label: device.mode === "manual" ? "手动运行" : "自动运行", tone: "good"};
+      }
+
+      function selectedDevice() {
+        if (!app.state) {
+          return null;
+        }
+        return app.state.devices.find(function (device) {
+          return device.id === app.selectedDeviceID;
+        }) || null;
+      }
+
+      function renderMetrics() {
+        var devices = app.state.devices;
+        var available = devices.filter(function (device) {
+          return device.enabled && device.fault !== "offline";
+        }).length;
+        var totalPoints = devices.reduce(function (total, device) {
+          return total + device.points.length;
+        }, 0);
+        var writablePoints = devices.reduce(function (total, device) {
+          return total + device.points.filter(function (point) {
+            return point.writable;
+          }).length;
+        }, 0);
+        var abnormalPoints = devices.reduce(function (total, device) {
+          return total + device.points.filter(function (point) {
+            return point.quality !== "good";
+          }).length;
+        }, 0);
+        document.getElementById("metric-devices").innerHTML = formatNumber(available) + '<span class="metric-unit">/ ' + devices.length + "</span>";
+        document.getElementById("metric-connections").textContent = formatNumber(totalPoints);
+        document.getElementById("metric-requests").textContent = formatNumber(writablePoints);
+        document.getElementById("metric-errors").textContent = formatNumber(abnormalPoints);
+        document.getElementById("metric-scenario").textContent = scenarioLabel(app.state.scenario);
+        elements.scenarioSelect.value = app.state.scenario;
+      }
+
+      function scenarioLabel(value) {
+        return {
+          "normal": "正常运行",
+          "high-load": "高负载",
+          "network-fault": "网络故障",
+          "stale-data": "数据停滞"
+        }[value] || value;
+      }
+
+      function renderDeviceList() {
+        var query = app.deviceQuery.trim().toLowerCase();
+        var devices = app.state.devices.filter(function (device) {
+          var searchable = [device.id, device.name, device.protocol, device.description].join(" ").toLowerCase();
+          return !query || searchable.indexOf(query) !== -1;
+        });
+        elements.deviceCount.textContent = query
+          ? devices.length + " / " + app.state.devices.length + " 台设备"
+          : app.state.devices.length + " 台设备";
+        if (!devices.length) {
+          elements.deviceList.innerHTML = '<div class="device-list-empty">没有匹配的设备<br>请更换关键词或新增设备</div>';
+          return;
+        }
+        elements.deviceList.innerHTML = devices.map(function (device) {
+          var status = statusOf(device);
+          return '<button class="device-button ' + (device.id === app.selectedDeviceID ? "active" : "") + '" type="button" data-device="' + escapeHTML(device.id) + '">' +
+            '<span class="device-title-line">' +
+              '<span class="device-name">' + escapeHTML(device.name) + "</span>" +
+              '<span class="device-protocol">' + escapeHTML(device.protocol || "virtual") + "</span>" +
+            "</span>" +
+            '<span class="device-meta"><span class="status-dot ' + status.tone + '"></span>' +
+              escapeHTML(status.label) + " · " + device.points.length + " 点位</span>" +
+          "</button>";
+        }).join("");
+      }
+
+      function pointEditor(point) {
+        var disabled = point.writable ? "" : " disabled";
+        if (point.type === "boolean") {
+          return '<select class="select point-value" data-point="' + escapeHTML(point.id) + '" aria-label="' + escapeHTML(point.name) + ' 的值"' + disabled + '>' +
+            '<option value="true"' + (point.value === true ? " selected" : "") + '>true</option>' +
+            '<option value="false"' + (point.value === false ? " selected" : "") + '>false</option>' +
+          "</select>";
+        }
+        if (point.type === "string") {
+          return '<input class="input point-value" type="text" value="' + escapeHTML(point.value) +
+            '" data-point="' + escapeHTML(point.id) + '" aria-label="' + escapeHTML(point.name) + ' 的值"' + disabled + '>';
+        }
+        var step = point.type === "integer" ? "1" : "any";
+        var min = point.min == null ? "" : ' min="' + escapeHTML(point.min) + '"';
+        var max = point.max == null ? "" : ' max="' + escapeHTML(point.max) + '"';
+        return '<input class="input point-value" type="number" step="' + step + '"' + min + max +
+          ' value="' + escapeHTML(point.value) + '" data-point="' + escapeHTML(point.id) + '" aria-label="' + escapeHTML(point.name) + ' 的值"' + disabled + '>';
+      }
+
+      function filterPointRows() {
+        var search = elements.deviceDetail.querySelector("#point-search");
+        var category = elements.deviceDetail.querySelector("#point-category");
+        if (!search || !category) {
+          return;
+        }
+        var query = search.value.trim().toLowerCase();
+        var selectedCategory = category.value;
+        var visible = 0;
+        elements.deviceDetail.querySelectorAll("[data-point-row]").forEach(function (row) {
+          var matchesText = !query || row.getAttribute("data-search").indexOf(query) !== -1;
+          var matchesCategory = selectedCategory === "all" || row.getAttribute("data-category") === selectedCategory;
+          var show = matchesText && matchesCategory;
+          row.hidden = !show;
+          if (show) {
+            visible++;
+          }
+        });
+        var count = elements.deviceDetail.querySelector("#point-filter-count");
+        if (count) {
+          count.textContent = "显示 " + visible + " / " + elements.deviceDetail.querySelectorAll("[data-point-row]").length;
+        }
+      }
+
+      function renderDeviceDetail() {
+        var device = selectedDevice();
+        if (!device) {
+          elements.deviceDetail.innerHTML = '<div class="detail-empty">未找到设备</div>';
+          return;
+        }
+        var status = statusOf(device);
+        var endpoints = device.endpoints || {};
+        var endpoint = device.endpoint || endpoints[device.protocol] || endpoints.http || "—";
+        var categories = Array.from(new Set(device.points.map(function (point) {
+          return point.category || "未分类";
+        }))).sort();
+        var categoryOptions = '<option value="all">全部分类</option>' + categories.map(function (category) {
+          return '<option value="' + escapeHTML(category) + '">' + escapeHTML(category) + "</option>";
+        }).join("");
+        var rows = device.points.map(function (point) {
+          var qualityClass = point.quality === "good" ? "" : " " + escapeHTML(point.quality);
+          var dependencies = (point.depends_on || []).join(", ");
+          var searchable = [
+            point.id, point.name, point.category, point.database_type,
+            point.remark, point.logic, dependencies
+          ].join(" ").toLowerCase();
+          var note = "";
+          if (point.remark) {
+            note += '<span>' + escapeHTML(point.remark) + "</span>";
+          }
+          if (point.logic) {
+            note += '<span class="logic-code">' + escapeHTML(point.logic) + "</span>";
+          }
+          if (dependencies) {
+            note += '<span class="dependency-list">依赖: ' + escapeHTML(dependencies) + "</span>";
+          }
+          if (!note) {
+            note = "—";
+          }
+          var writeAction = point.writable
+            ? '<button class="btn btn-small write-point" type="button" data-point="' + escapeHTML(point.id) + '">写入</button>'
+            : '<span class="quality">只读</span>';
+          return '<tr data-point-row data-search="' + escapeHTML(searchable) + '" data-category="' + escapeHTML(point.category || "未分类") + '">' +
+            '<td><div class="point-name">' + escapeHTML(point.name) + '</div><div class="point-id">' + escapeHTML(point.id) +
+              ' · ' + escapeHTML(point.database_type || point.type) + '</div><span class="point-category">' + escapeHTML(point.category || "未分类") + "</span></td>" +
+            '<td><span class="quality' + qualityClass + '">' + escapeHTML(point.quality) + "</span></td>" +
+            '<td><div class="value-editor">' + pointEditor(point) + writeAction + "</div></td>" +
+            '<td>' + escapeHTML(point.unit || "—") + "</td>" +
+            '<td><div class="point-note">' + note + "</div></td>" +
+          "</tr>";
+        }).join("");
+        if (!rows) {
+          rows = '<tr><td colspan="5" style="padding:34px;text-align:center;color:var(--muted)">当前设备尚无点位，请点击“新增点位”创建。</td></tr>';
+        }
+        elements.deviceDetail.innerHTML =
+          '<div class="device-hero">' +
+            "<div><h2>" + escapeHTML(device.name) + "</h2>" +
+              '<p class="device-description">' + escapeHTML(device.description || "运行时模拟设备，可通过 Web API 进行状态和点位调试。") + "</p>" +
+              "</div>" +
+            '<div class="hero-status"><span class="status-dot ' + status.tone + '"></span>' + escapeHTML(status.label) + "</div>" +
+          "</div>" +
+          '<div class="device-overview-grid">' +
+            '<div class="device-overview-item"><span>Device ID</span><code>' + escapeHTML(device.id) + "</code></div>" +
+            '<div class="device-overview-item"><span>主要协议</span><strong>' + escapeHTML(device.protocol || "virtual") + "</strong></div>" +
+            '<div class="device-overview-item"><span>Endpoint</span><code>' + escapeHTML(endpoint) + "</code></div>" +
+            '<div class="device-overview-item"><span>点位规模</span><strong>' + device.points.length + " 个点位</strong></div>" +
+          "</div>" +
+          '<div class="device-overview-actions">' +
+            '<button id="open-device-settings" class="btn" type="button">设备设置</button>' +
+            '<button id="open-point-dialog" class="btn btn-primary" type="button">＋ 新增点位</button>' +
+            '<span class="runtime-label">运行时配置</span>' +
+          "</div>" +
+          '<div class="section-title"><div><h3>设备点位</h3><span>字段标识 · 数据质量 · 当前值 · 属性说明</span></div></div>' +
+          (device.mode === "auto" ? '<div class="mode-note">当前为 auto：系统会持续更新自动点位；只有标记为“允许写入”的点位可从页面修改。</div>' : "") +
+          '<div class="point-toolbar"><input id="point-search" class="input" type="search" placeholder="搜索字段名、中文名称、备注或公式">' +
+            '<select id="point-category" class="select">' + categoryOptions + '</select><span id="point-filter-count" class="point-filter-count"></span></div>' +
+          '<div class="table-wrap"><table><thead><tr><th>字段</th><th>质量</th><th>当前值 / 写入</th><th>单位</th><th>备注 / 属性逻辑</th></tr></thead><tbody>' +
+            rows + "</tbody></table></div>";
+        filterPointRows();
+      }
+
+      function renderEvents() {
+        var deviceEvents = app.state.events.filter(function (event) {
+          return ["point_write", "device_state", "device_create", "point_create", "scenario"].indexOf(event.type) !== -1;
+        });
+        if (!deviceEvents.length) {
+          elements.eventBody.innerHTML = '<tr><td colspan="4" style="color:var(--muted);padding:24px;text-align:center">暂无设备操作事件</td></tr>';
+          return;
+        }
+        elements.eventBody.innerHTML = deviceEvents.map(function (event) {
+          var level = event.level || "info";
+          return "<tr>" +
+            '<td class="event-time">' + escapeHTML(formatTime(event.time)) + "</td>" +
+            '<td><span class="level ' + escapeHTML(level) + '">' + escapeHTML(level) + "</span></td>" +
+            '<td class="event-source">' + escapeHTML(event.device_id || event.source || "system") + "</td>" +
+            '<td class="event-message">' + escapeHTML(event.message) + "</td>" +
+          "</tr>";
+        }).join("");
+      }
+
+      function renderAll() {
+        renderMetrics();
+        renderDeviceList();
+        renderDeviceDetail();
+        renderEvents();
+        elements.lastSync.textContent = "同步于 " + new Date().toLocaleTimeString("zh-CN", {hour12: false});
+      }
+
+      async function loadInitial() {
+        if (app.loading) {
+          return;
+        }
+        app.loading = true;
+        try {
+          app.state = await apiRequest("/api/v1/state?events=50");
+          app.selectedDeviceID = app.selectedDeviceID || (app.state.devices[0] && app.state.devices[0].id);
+          renderAll();
+          setConnection(true, "实时连接");
+        } catch (error) {
+          setConnection(false, "连接失败");
+          toast("载入失败：" + error.message, true);
+        } finally {
+          app.loading = false;
+        }
+      }
+
+      async function refreshState(showMessage) {
+        if (app.loading) {
+          return;
+        }
+        app.loading = true;
+        try {
+          app.state = await apiRequest("/api/v1/state?events=50");
+          if (!selectedDevice() && app.state.devices.length) {
+            app.selectedDeviceID = app.state.devices[0].id;
+          }
+          renderAll();
+          setConnection(true, "实时连接");
+          if (showMessage) {
+            toast("设备状态已同步");
+          }
+        } catch (error) {
+          setConnection(false, "连接失败");
+          if (showMessage) {
+            toast("同步失败：" + error.message, true);
+          }
+        } finally {
+          app.loading = false;
+        }
+      }
+
+      function setFormSubmitting(form, submitting) {
+        var button = form.querySelector('[type="submit"]');
+        if (button) {
+          button.disabled = submitting;
+        }
+      }
+
+      function openDeviceSettingsDialog() {
+        var device = selectedDevice();
+        if (!device) {
+          toast("请先选择设备", true);
+          return;
+        }
+        document.getElementById("settings-device-label").textContent = device.name + " · " + device.id;
+        document.getElementById("settings-device-enabled").checked = device.enabled;
+        document.getElementById("settings-device-mode").value = device.mode;
+        document.getElementById("settings-device-fault").value = device.fault;
+        openDialog(elements.deviceSettingsDialog);
+      }
+
+      function updatePointTypeFields() {
+        var type = document.getElementById("create-point-type").value;
+        var numeric = type === "float" || type === "integer";
+        var value = document.getElementById("create-point-value");
+        document.getElementById("create-point-min").disabled = !numeric;
+        document.getElementById("create-point-max").disabled = !numeric;
+        document.getElementById("create-point-auto").disabled = !numeric;
+        value.placeholder = type === "boolean" ? "true 或 false" : (type === "string" ? "文本值" : "0");
+        if (type === "boolean" && value.value !== "true" && value.value !== "false") {
+          value.value = "false";
+        }
+        if (numeric && !Number.isFinite(Number(value.value))) {
+          value.value = "0";
+        }
+        if (type === "string" && value.value === "false") {
+          value.value = "";
+        }
+      }
+
+      function openCreatePointDialog() {
+        var device = selectedDevice();
+        if (!device) {
+          toast("请先选择设备", true);
+          return;
+        }
+        elements.createPointForm.reset();
+        document.getElementById("point-device-label").textContent = device.name + " · " + device.id;
+        updatePointTypeFields();
+        openDialog(elements.createPointDialog);
+      }
+
+      async function applyDeviceConfig(event) {
+        event.preventDefault();
+        var device = selectedDevice();
+        if (!device) {
+          return;
+        }
+        var payload = {
+          enabled: document.getElementById("settings-device-enabled").checked,
+          mode: document.getElementById("settings-device-mode").value,
+          fault: document.getElementById("settings-device-fault").value
+        };
+        setFormSubmitting(elements.deviceSettingsForm, true);
+        try {
+          await apiRequest("/api/v1/devices/" + encodeURIComponent(device.id), {
+            method: "PATCH",
+            body: JSON.stringify(payload)
+          });
+          closeDialog(elements.deviceSettingsDialog);
+          toast(device.name + " 配置已应用");
+          await refreshState(false);
+        } catch (error) {
+          showRequestError("配置失败", error);
+        } finally {
+          setFormSubmitting(elements.deviceSettingsForm, false);
+        }
+      }
+
+      async function createDevice(event) {
+        event.preventDefault();
+        var payload = {
+          id: document.getElementById("create-device-id").value.trim(),
+          name: document.getElementById("create-device-name").value.trim(),
+          protocol: document.getElementById("create-device-protocol").value,
+          endpoint: document.getElementById("create-device-endpoint").value.trim(),
+          description: document.getElementById("create-device-description").value.trim(),
+          enabled: document.getElementById("create-device-enabled").checked
+        };
+        setFormSubmitting(elements.createDeviceForm, true);
+        try {
+          var result = await apiRequest("/api/v1/devices", {
+            method: "POST",
+            body: JSON.stringify(payload)
+          });
+          app.selectedDeviceID = result.device.id;
+          app.deviceQuery = "";
+          elements.deviceSearch.value = "";
+          closeDialog(elements.createDeviceDialog);
+          elements.createDeviceForm.reset();
+          document.getElementById("create-device-enabled").checked = true;
+          toast(result.device.name + " 已创建，可继续新增点位");
+          await refreshState(false);
+        } catch (error) {
+          showRequestError("创建设备失败", error);
+        } finally {
+          setFormSubmitting(elements.createDeviceForm, false);
+        }
+      }
+
+      async function createPoint(event) {
+        event.preventDefault();
+        var device = selectedDevice();
+        if (!device) {
+          return;
+        }
+        var type = document.getElementById("create-point-type").value;
+        var numeric = type === "float" || type === "integer";
+        var minRaw = document.getElementById("create-point-min").value;
+        var maxRaw = document.getElementById("create-point-max").value;
+        var addressValue = document.getElementById("create-point-address-value").value.trim();
+        var address = {};
+        if (addressValue) {
+          address[document.getElementById("create-point-address-protocol").value] = addressValue;
+        }
+        var payload;
+        try {
+          payload = {
+            id: document.getElementById("create-point-id").value.trim(),
+            name: document.getElementById("create-point-name").value.trim(),
+            category: document.getElementById("create-point-category").value.trim(),
+            type: type,
+            value: parsePointValue(type, document.getElementById("create-point-value").value),
+            unit: document.getElementById("create-point-unit").value.trim(),
+            writable: document.getElementById("create-point-writable").checked,
+            auto: numeric && document.getElementById("create-point-auto").checked,
+            address: address,
+            remark: document.getElementById("create-point-remark").value.trim()
+          };
+          if (numeric && minRaw !== "") {
+            payload.min = Number(minRaw);
+          }
+          if (numeric && maxRaw !== "") {
+            payload.max = Number(maxRaw);
+          }
+          if (payload.min != null && payload.max != null && payload.min > payload.max) {
+            throw new Error("最小值不能大于最大值");
+          }
+        } catch (error) {
+          toast(error.message, true);
+          return;
+        }
+        setFormSubmitting(elements.createPointForm, true);
+        try {
+          var result = await apiRequest("/api/v1/devices/" + encodeURIComponent(device.id) + "/points", {
+            method: "POST",
+            body: JSON.stringify(payload)
+          });
+          closeDialog(elements.createPointDialog);
+          elements.createPointForm.reset();
+          toast(result.point.name + " 已加入 " + device.name);
+          await refreshState(false);
+        } catch (error) {
+          showRequestError("创建点位失败", error);
+        } finally {
+          setFormSubmitting(elements.createPointForm, false);
+        }
+      }
+
+      async function writePoint(button) {
+        var device = selectedDevice();
+        if (!device) {
+          return;
+        }
+        var pointID = button.getAttribute("data-point");
+        var point = device.points.find(function (item) { return item.id === pointID; });
+        var input = elements.deviceDetail.querySelector('.point-value[data-point="' + CSS.escape(pointID) + '"]');
+        if (!point || !input) {
+          return;
+        }
+        var value;
+        if (point.type === "boolean") {
+          value = input.value === "true";
+        } else if (point.type === "string") {
+          value = input.value;
+        } else if (point.type === "integer") {
+          value = Number(input.value);
+          if (!Number.isInteger(value)) {
+            toast("请输入整数", true);
+            return;
+          }
+        } else {
+          value = Number(input.value);
+          if (!Number.isFinite(value)) {
+            toast("请输入有效数字", true);
+            return;
+          }
+        }
+        button.disabled = true;
+        try {
+          await apiRequest("/api/v1/devices/" + encodeURIComponent(device.id) + "/points/" + encodeURIComponent(pointID), {
+            method: "POST",
+            body: JSON.stringify({value: value})
+          });
+          toast(point.name + " 已写入 " + String(value));
+          await refreshState(false);
+        } catch (error) {
+          showRequestError("写入失败", error);
+        } finally {
+          button.disabled = false;
+        }
+      }
+
+      async function applyScenario() {
+        var name = elements.scenarioSelect.value;
+        try {
+          await apiRequest("/api/v1/scenarios", {
+            method: "POST",
+            body: JSON.stringify({name: name})
+          });
+          toast("已切换到“" + scenarioLabel(name) + "”");
+          await refreshState(false);
+        } catch (error) {
+          showRequestError("场景切换失败", error);
+        }
+      }
+
+      elements.deviceSearch.addEventListener("input", function () {
+        app.deviceQuery = elements.deviceSearch.value;
+        renderDeviceList();
+      });
+
+      elements.deviceList.addEventListener("click", function (event) {
+        var button = event.target.closest("[data-device]");
+        if (!button) {
+          return;
+        }
+        app.selectedDeviceID = button.getAttribute("data-device");
+        renderDeviceList();
+        renderDeviceDetail();
+      });
+
+      elements.deviceDetail.addEventListener("click", function (event) {
+        var writeButton = event.target.closest(".write-point");
+        if (writeButton) {
+          writePoint(writeButton);
+          return;
+        }
+        if (event.target.closest("#open-device-settings")) {
+          openDeviceSettingsDialog();
+          return;
+        }
+        if (event.target.closest("#open-point-dialog")) {
+          openCreatePointDialog();
+        }
+      });
+
+      elements.deviceDetail.addEventListener("input", function (event) {
+        if (event.target.id === "point-search") {
+          filterPointRows();
+        }
+      });
+
+      elements.deviceDetail.addEventListener("change", function (event) {
+        if (event.target.id === "point-category") {
+          filterPointRows();
+        }
+      });
+
+      elements.openUsageDialog.addEventListener("click", function () {
+        openDialog(elements.usageDialog);
+      });
+      elements.openDeviceDialog.addEventListener("click", function () {
+        elements.createDeviceForm.reset();
+        document.getElementById("create-device-enabled").checked = true;
+        openDialog(elements.createDeviceDialog);
+      });
+      elements.createDeviceForm.addEventListener("submit", createDevice);
+      elements.deviceSettingsForm.addEventListener("submit", applyDeviceConfig);
+      elements.createPointForm.addEventListener("submit", createPoint);
+      document.getElementById("create-point-type").addEventListener("change", updatePointTypeFields);
+
+      document.querySelectorAll("[data-close-dialog]").forEach(function (button) {
+        button.addEventListener("click", function () {
+          closeDialog(button.closest("dialog"));
+        });
+      });
+      document.querySelectorAll(".operation-dialog").forEach(function (dialog) {
+        dialog.addEventListener("click", function (event) {
+          if (event.target === dialog) {
+            closeDialog(dialog);
+          }
+        });
+      });
+
+      elements.applyScenario.addEventListener("click", applyScenario);
+      elements.manualRefresh.addEventListener("click", function () { refreshState(true); });
+      elements.refreshButton.addEventListener("click", function () { refreshState(true); });
+      window.setInterval(function () {
+        var active = document.activeElement;
+        var editing = active && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName);
+        if (!document.hidden && !editing) {
+          refreshState(false);
+        }
+      }, 2000);
+
+      loadInitial();
+    })();
+  </script>
+</body>
+</html>

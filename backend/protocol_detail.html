@@ -1,0 +1,2506 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>协议工作台</title>
+  <style>
+    :root {
+      --bg: #061a33;
+      --panel: rgba(8, 31, 61, .88);
+      --panel-strong: #092446;
+      --line: rgba(82, 151, 239, .26);
+      --line-bright: rgba(66, 183, 255, .58);
+      --text: #edf7ff;
+      --muted: #91acce;
+      --blue: #3bb9ff;
+      --cyan: #59e5ff;
+      --green: #5ee6a8;
+      --warning: #ffbd59;
+      --danger: #ff7b89;
+      font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { background: #041428; }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      min-height: 100vh;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 8% -10%, rgba(24, 119, 255, .38), transparent 32rem),
+        radial-gradient(circle at 92% 8%, rgba(0, 214, 255, .20), transparent 30rem),
+        linear-gradient(rgba(71, 150, 255, .055) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(71, 150, 255, .055) 1px, transparent 1px),
+        linear-gradient(160deg, #061a33 0%, #08264a 48%, #041428 100%);
+      background-size: auto, auto, 42px 42px, 42px 42px, auto;
+      background-attachment: fixed;
+    }
+
+    button, input, select, textarea { color: inherit; font: inherit; }
+
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible,
+    a:focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 2px;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      border-bottom: 1px solid rgba(62, 132, 224, .34);
+      background: rgba(4, 20, 40, .88);
+      backdrop-filter: blur(18px);
+    }
+
+    .topbar-inner {
+      display: flex;
+      width: min(1480px, calc(100% - 40px));
+      min-height: 68px;
+      margin: 0 auto;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    .brand {
+      display: flex;
+      min-width: 0;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .brand-mark {
+      display: grid;
+      width: 38px;
+      height: 38px;
+      flex: 0 0 auto;
+      place-items: center;
+      border: 1px solid rgba(59, 185, 255, .55);
+      border-radius: 11px;
+      color: var(--cyan);
+      background: rgba(59, 185, 255, .10);
+      font-weight: 900;
+    }
+
+    .brand strong { display: block; font-size: 15px; }
+    .brand small {
+      display: block;
+      margin-top: 3px;
+      color: var(--muted);
+      font-size: 9px;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+
+    .page-nav {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .nav-link {
+      display: inline-flex;
+      min-height: 35px;
+      padding: 0 12px;
+      align-items: center;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      color: #c7e1fa;
+      background: rgba(8, 31, 61, .72);
+      font-size: 11px;
+      font-weight: 750;
+      text-decoration: none;
+    }
+
+    .nav-link:hover { border-color: var(--line-bright); color: var(--cyan); }
+
+    .nav-link.active {
+      border-color: rgba(59, 185, 255, .62);
+      color: #e9f7ff;
+      background: rgba(28, 112, 204, .24);
+    }
+    .logout-form { margin: 0; }
+    .logout-form .nav-link { cursor: pointer; }
+
+    main {
+      width: min(1480px, calc(100% - 40px));
+      margin: 0 auto;
+      padding: 24px 0 54px;
+    }
+
+    .protocol-tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+
+    .protocol-tab {
+      display: inline-flex;
+      min-height: 36px;
+      padding: 0 13px;
+      align-items: center;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      color: #9fbddb;
+      background: rgba(5, 24, 48, .70);
+      font-size: 11px;
+      font-weight: 750;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .protocol-tab:hover,
+    .protocol-tab.active {
+      border-color: var(--line-bright);
+      color: var(--cyan);
+      background: rgba(28, 112, 204, .22);
+    }
+
+    .hero {
+      position: relative;
+      overflow: hidden;
+      padding: 30px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background:
+        linear-gradient(120deg, rgba(8, 40, 80, .96), rgba(7, 29, 57, .88)),
+        var(--panel);
+      box-shadow: 0 24px 70px rgba(0, 8, 24, .30);
+    }
+
+    .hero::after {
+      position: absolute;
+      right: -75px;
+      top: -125px;
+      width: 350px;
+      height: 350px;
+      border: 1px solid rgba(89, 229, 255, .15);
+      border-radius: 50%;
+      box-shadow:
+        0 0 0 44px rgba(59, 185, 255, .032),
+        0 0 0 88px rgba(59, 185, 255, .022);
+      content: "";
+      pointer-events: none;
+    }
+
+    .eyebrow {
+      position: relative;
+      z-index: 1;
+      margin: 0 0 9px;
+      color: var(--cyan);
+      font-size: 10px;
+      font-weight: 850;
+      letter-spacing: .18em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      position: relative;
+      z-index: 1;
+      margin: 0;
+      font-size: clamp(29px, 4vw, 44px);
+      line-height: 1.12;
+      letter-spacing: -.025em;
+    }
+
+    .hero-copy {
+      position: relative;
+      z-index: 1;
+      max-width: 850px;
+      margin: 13px 0 0;
+      color: #abc6e3;
+      font-size: 13px;
+      line-height: 1.75;
+    }
+
+    .endpoint-line {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-top: 20px;
+    }
+
+    .endpoint-code {
+      max-width: 100%;
+      padding: 8px 11px;
+      border: 1px solid rgba(89, 229, 255, .26);
+      border-radius: 8px;
+      color: var(--cyan);
+      background: rgba(1, 15, 31, .62);
+      font: 700 11px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
+      overflow-wrap: anywhere;
+    }
+
+    .live-badge {
+      display: inline-flex;
+      min-height: 28px;
+      padding: 0 9px;
+      align-items: center;
+      gap: 7px;
+      border: 1px solid rgba(94, 230, 168, .24);
+      border-radius: 999px;
+      color: var(--green);
+      background: rgba(94, 230, 168, .06);
+      font-size: 10px;
+      font-weight: 800;
+    }
+
+    .live-badge::before {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 0 4px rgba(94, 230, 168, .08);
+      content: "";
+    }
+
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin: 16px 0;
+    }
+
+    .feature-card {
+      min-width: 0;
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: var(--panel);
+    }
+
+    .feature-card span {
+      display: block;
+      color: var(--muted);
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: .10em;
+      text-transform: uppercase;
+    }
+
+    .feature-card strong {
+      display: block;
+      margin-top: 8px;
+      color: #eaf7ff;
+      font-size: 15px;
+    }
+
+    .feature-card p {
+      margin: 7px 0 0;
+      color: #91acce;
+      font-size: 10px;
+      line-height: 1.6;
+    }
+
+    .panel {
+      margin-top: 16px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--panel);
+      box-shadow: 0 18px 44px rgba(0, 8, 24, .18);
+    }
+
+    .panel-head {
+      display: flex;
+      padding: 18px 20px;
+      align-items: end;
+      justify-content: space-between;
+      gap: 16px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .panel-head h2 { margin: 0; font-size: 16px; }
+    .panel-head p {
+      margin: 5px 0 0;
+      color: var(--muted);
+      font-size: 10px;
+      line-height: 1.55;
+    }
+
+    .connection-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 11px;
+      padding: 16px;
+    }
+
+    .connection-item {
+      min-width: 0;
+      padding: 13px;
+      border: 1px solid rgba(82, 151, 239, .17);
+      border-radius: 10px;
+      background: rgba(3, 18, 38, .45);
+    }
+
+    .connection-item span {
+      display: block;
+      margin-bottom: 5px;
+      color: var(--muted);
+      font-size: 9px;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .connection-value-row {
+      display: flex;
+      min-width: 0;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .connection-item code {
+      min-width: 0;
+      color: #c7e6ff;
+      font: 700 10px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+      overflow-wrap: anywhere;
+    }
+
+    .connection-copy {
+      display: inline-flex;
+      min-height: 30px;
+      padding: 0 9px;
+      flex: 0 0 auto;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid rgba(82, 151, 239, .25);
+      border-radius: 7px;
+      color: #a9cceb;
+      background: rgba(59, 185, 255, .06);
+      font-size: 10px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .connection-copy:hover { border-color: var(--line-bright); color: var(--cyan); }
+    .connection-copy:disabled { cursor: wait; opacity: .5; }
+
+    .tool-body { padding: 16px; }
+
+    .tool-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .tool-card {
+      min-width: 0;
+      padding: 14px;
+      border: 1px solid rgba(82, 151, 239, .18);
+      border-radius: 10px;
+      background: rgba(3, 18, 38, .46);
+    }
+
+    .tool-card strong { display: block; color: var(--cyan); font-size: 11px; }
+    .tool-card p { margin: 7px 0 0; color: var(--muted); font-size: 10px; line-height: 1.55; }
+
+    .example {
+      margin: 12px 0 0;
+      padding: 13px;
+      overflow: auto;
+      border: 1px solid rgba(82, 151, 239, .18);
+      border-radius: 9px;
+      color: #b9dcff;
+      background: rgba(1, 10, 22, .78);
+      font: 10px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .filters {
+      display: flex;
+      width: min(680px, 100%);
+      justify-content: flex-end;
+      gap: 9px;
+    }
+
+    .control {
+      min-height: 37px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: #d8ebff;
+      background: rgba(3, 18, 38, .75);
+    }
+
+    input.control { width: min(330px, 100%); padding: 0 11px; }
+    select.control { min-width: 138px; padding: 0 28px 0 10px; }
+    textarea.control { width: 100%; min-height: 110px; padding: 11px; resize: vertical; }
+
+    .table-wrap { overflow: auto; }
+
+    table {
+      width: 100%;
+      min-width: 1000px;
+      border-collapse: collapse;
+    }
+
+    th, td {
+      padding: 12px 13px;
+      border-bottom: 1px solid rgba(82, 151, 239, .14);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      color: #8fb2d8;
+      background: #092142;
+      font-size: 9px;
+      letter-spacing: .07em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    td { color: #c9dcef; font-size: 10px; line-height: 1.55; }
+    tbody tr:hover { background: rgba(59, 185, 255, .045); }
+
+    .mono {
+      color: #b9dcff;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      overflow-wrap: anywhere;
+    }
+
+    .point-id { color: var(--cyan); font-weight: 800; }
+    .subtle { margin-top: 3px; color: var(--muted); font-size: 9px; }
+
+    .access {
+      display: inline-flex;
+      min-height: 22px;
+      padding: 0 7px;
+      align-items: center;
+      border: 1px solid rgba(145, 172, 206, .22);
+      border-radius: 999px;
+      color: #9ab2cd;
+      background: rgba(145, 172, 206, .06);
+      font-size: 9px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .access.write {
+      border-color: rgba(94, 230, 168, .28);
+      color: var(--green);
+      background: rgba(94, 230, 168, .07);
+    }
+
+    .empty {
+      padding: 36px !important;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .builder-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .builder-card {
+      min-width: 0;
+      padding: 15px;
+      border: 1px solid rgba(82, 151, 239, .18);
+      border-radius: 11px;
+      background: rgba(3, 18, 38, .46);
+    }
+
+    .builder-card h3 { margin: 0 0 11px; font-size: 12px; }
+    .field-stack { display: grid; gap: 9px; }
+    .field-stack .control { width: 100%; padding: 0 10px; }
+
+    .action {
+      min-height: 37px;
+      padding: 0 14px;
+      border: 1px solid rgba(89, 229, 255, .38);
+      border-radius: 8px;
+      color: #031425;
+      background: linear-gradient(135deg, #59e5ff, #3bb9ff);
+      font-size: 10px;
+      font-weight: 850;
+      cursor: pointer;
+    }
+
+    .action:disabled { cursor: wait; opacity: .58; }
+
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 9px;
+    }
+
+    .preset {
+      min-height: 28px;
+      padding: 0 8px;
+      border: 1px solid rgba(82, 151, 239, .22);
+      border-radius: 7px;
+      color: #a8c9e9;
+      background: rgba(59, 185, 255, .055);
+      font-size: 9px;
+      cursor: pointer;
+    }
+
+    .preset:hover { border-color: var(--line-bright); color: var(--cyan); }
+
+    @media (max-width: 1050px) {
+      .feature-grid { grid-template-columns: 1fr 1fr; }
+      .connection-grid,
+      .tool-grid { grid-template-columns: 1fr 1fr; }
+    }
+
+    @media (max-width: 760px) {
+      .topbar-inner,
+      main { width: min(100% - 24px, 1480px); }
+      .brand small { display: none; }
+      .panel-head { align-items: stretch; flex-direction: column; }
+      .filters { width: 100%; justify-content: stretch; }
+      .filters .control { width: 100%; min-width: 0; }
+      .builder-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 560px) {
+      .brand-mark { display: none; }
+      .page-nav { gap: 5px; }
+      .nav-link { padding: 0 9px; }
+      .hero { padding: 23px 19px; }
+      .feature-grid,
+      .connection-grid,
+      .tool-grid { grid-template-columns: 1fr; }
+      .filters { flex-direction: column; }
+    }
+
+    body {
+      font-size: 15px;
+      line-height: 1.6;
+    }
+
+    .topbar-inner {
+      width: min(1580px, calc(100% - 48px));
+      min-height: 76px;
+    }
+
+    .brand-mark { width: 42px; height: 42px; font-size: 18px; }
+    .brand strong { font-size: 19px; }
+    .brand small { font-size: 11px; }
+    .nav-link { min-height: 42px; padding: 0 16px; font-size: 14px; }
+
+    main {
+      width: min(1580px, calc(100% - 48px));
+      padding: 30px 0 68px;
+    }
+
+    .protocol-tabs { gap: 10px; margin-bottom: 20px; }
+    .protocol-tab { min-height: 42px; padding: 0 17px; font-size: 13px; }
+    .hero { padding: 38px 40px; }
+    .eyebrow { margin-bottom: 11px; font-size: 12px; }
+    h1 { font-size: clamp(36px, 4vw, 50px); }
+    .hero-copy { max-width: 960px; margin-top: 16px; font-size: 16px; line-height: 1.8; }
+    .endpoint-line { gap: 12px; margin-top: 24px; }
+    .endpoint-code { padding: 10px 13px; font-size: 13px; line-height: 1.55; }
+    .live-badge { min-height: 32px; padding: 0 11px; font-size: 12px; }
+
+    .feature-grid { gap: 16px; margin: 20px 0; }
+    .feature-card { padding: 20px; border-radius: 14px; }
+    .feature-card span { font-size: 11px; }
+    .feature-card strong { margin-top: 10px; font-size: 18px; }
+    .feature-card p { margin-top: 9px; font-size: 13px; line-height: 1.7; }
+
+    .panel { margin-top: 20px; }
+    .panel-head { padding: 22px 24px; }
+    .panel-head h2 { font-size: 20px; }
+    .panel-head p { margin-top: 7px; font-size: 13px; line-height: 1.65; }
+
+    .connection-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      padding: 20px;
+    }
+
+    .connection-item { padding: 18px; }
+    .connection-item span { margin-bottom: 8px; font-size: 11px; }
+    .connection-item code { font-size: 13px; line-height: 1.65; }
+
+    .tool-body { padding: 20px; }
+    .tool-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .tool-card { padding: 18px; }
+    .tool-card strong { font-size: 14px; }
+    .tool-card p { margin-top: 9px; font-size: 13px; line-height: 1.7; }
+    .example { margin-top: 15px; padding: 16px; font-size: 13px; line-height: 1.7; }
+
+    .filters { width: min(760px, 100%); gap: 10px; flex-wrap: wrap; }
+    .control { min-height: 44px; font-size: 14px; }
+    input.control { width: min(380px, 100%); padding: 0 14px; }
+    select.control { min-width: 160px; padding: 0 32px 0 13px; }
+    textarea.control { min-height: 140px; padding: 14px; }
+
+    table { min-width: 1180px; }
+    th,
+    td { padding: 14px 16px; }
+    th { font-size: 12px; }
+    td { font-size: 13px; line-height: 1.65; }
+    .subtle { margin-top: 5px; font-size: 12px; }
+    .access { min-height: 27px; padding: 0 9px; font-size: 11px; }
+
+    .builder-grid { gap: 16px; }
+    .builder-card { padding: 20px; }
+    .builder-card h3 { margin-bottom: 14px; font-size: 16px; }
+    .field-stack { gap: 11px; }
+    .field-stack .control { padding: 0 13px; }
+    .action { min-height: 44px; padding: 0 17px; font-size: 14px; }
+    .preset-row { gap: 9px; margin-top: 12px; }
+    .preset { min-height: 34px; padding: 0 11px; font-size: 12px; }
+
+    @media (max-width: 1100px) {
+      .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 820px) {
+      .topbar-inner,
+      main { width: calc(100% - 24px); }
+      .topbar-inner { min-height: 66px; }
+      main { padding: 20px 0 46px; }
+      .protocol-tabs { margin-bottom: 14px; }
+      .panel-head { align-items: stretch; flex-direction: column; }
+      .filters { width: 100%; flex-direction: column; }
+      .filters .control { width: 100%; min-width: 0; }
+      .builder-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 640px) {
+      .topbar-inner { padding: 10px 0; flex-wrap: wrap; gap: 9px; }
+      .brand { width: 100%; }
+      .brand-mark { display: none; }
+      .brand small { display: none; }
+      .page-nav { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+      .page-nav .nav-link { width: 100%; min-height: 38px; padding: 0 8px; justify-content: center; font-size: 13px; }
+      .logout-form { min-width: 0; }
+      .protocol-tab { min-height: 39px; padding: 0 13px; font-size: 12px; }
+      .hero { padding: 28px 24px; }
+      h1 { font-size: clamp(32px, 10vw, 42px); }
+      .hero-copy { font-size: 15px; }
+      .feature-grid,
+      .connection-grid,
+      .tool-grid { grid-template-columns: 1fr; }
+      .feature-card,
+      .connection-item,
+      .tool-card { padding: 17px; }
+      .panel-head { padding: 19px 18px; }
+      .tool-body,
+      .connection-grid { padding: 16px; }
+    }
+    .mqtt-topic-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .mqtt-topic-card {
+      position: relative;
+      overflow: hidden;
+      min-width: 0;
+      padding: 20px;
+      border: 1px solid rgba(82, 151, 239, .22);
+      border-radius: 14px;
+      background: linear-gradient(145deg, rgba(5, 29, 58, .9), rgba(3, 18, 38, .72));
+    }
+
+    .mqtt-topic-card::before {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 3px;
+      background: var(--cyan);
+      content: "";
+    }
+
+    .mqtt-topic-card.command::before { background: var(--green); }
+
+    .mqtt-topic-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .mqtt-topic-kicker {
+      display: block;
+      margin-bottom: 5px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+
+    .mqtt-topic-card h3 {
+      margin: 0;
+      font-size: 18px;
+    }
+
+    .mqtt-direction {
+      display: inline-flex;
+      min-height: 28px;
+      padding: 0 10px;
+      align-items: center;
+      border: 1px solid rgba(89, 229, 255, .28);
+      border-radius: 999px;
+      color: var(--cyan);
+      background: rgba(89, 229, 255, .07);
+      font-size: 11px;
+      font-weight: 900;
+    }
+
+    .mqtt-direction.inbound {
+      border-color: rgba(94, 230, 168, .28);
+      color: var(--green);
+      background: rgba(94, 230, 168, .07);
+    }
+
+    .mqtt-topic-code {
+      display: block;
+      margin-top: 16px;
+      padding: 12px 14px;
+      border: 1px solid rgba(82, 151, 239, .2);
+      border-radius: 9px;
+      color: #d9efff;
+      background: rgba(1, 10, 22, .68);
+      font: 800 14px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace;
+      overflow-wrap: anywhere;
+    }
+
+    .mqtt-topic-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 13px;
+    }
+
+    .mqtt-meta-pill {
+      display: inline-flex;
+      min-height: 27px;
+      padding: 0 9px;
+      align-items: center;
+      border: 1px solid rgba(145, 172, 206, .2);
+      border-radius: 999px;
+      color: #a9c8e7;
+      background: rgba(145, 172, 206, .055);
+      font-size: 11px;
+      font-weight: 750;
+    }
+
+    .mqtt-topic-copy {
+      margin: 14px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .mqtt-credential-panel {
+      display: grid;
+      gap: 14px;
+      margin-bottom: 16px;
+      padding: 20px;
+      border: 1px solid rgba(94, 230, 168, .24);
+      border-radius: 14px;
+      background: linear-gradient(135deg, rgba(20, 93, 91, .16), rgba(3, 18, 38, .62));
+    }
+
+    .mqtt-credential-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+    .mqtt-credential-head h3 { margin: 0; font-size: 17px; }
+    .mqtt-credential-head p { margin: 5px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+    .mqtt-credential-status { padding: 5px 9px; border: 1px solid rgba(94, 230, 168, .25); border-radius: 999px; color: var(--green); background: rgba(94, 230, 168, .07); font-size: 11px; font-weight: 800; white-space: nowrap; }
+    .mqtt-credential-status.error { border-color: rgba(255, 123, 137, .3); color: #ff9aa5; background: rgba(255, 123, 137, .07); }
+    .mqtt-credential-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .mqtt-secret-field { display: grid; gap: 7px; min-width: 0; }
+    .mqtt-secret-field > span { color: #9fbcda; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+    .mqtt-secret-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 7px; }
+    .mqtt-secret-row input { min-width: 0; width: 100%; }
+    .mqtt-secret-action { min-height: 42px; padding: 0 12px; border: 1px solid rgba(82, 151, 239, .25); border-radius: 8px; color: #b8d7f4; background: rgba(8, 35, 69, .78); font-size: 12px; font-weight: 800; cursor: pointer; }
+    .mqtt-secret-action:hover { border-color: rgba(69, 201, 255, .55); color: var(--cyan); }
+    .mqtt-secret-action:disabled { cursor: wait; opacity: .5; }
+    .mqtt-credential-foot { color: #7897b5; font-size: 11px; line-height: 1.65; }
+
+    .mqtt-command-grid {
+      display: grid;
+      grid-template-columns: minmax(320px, .82fr) minmax(0, 1.18fr);
+      gap: 16px;
+    }
+
+    .mqtt-command-panel {
+      min-width: 0;
+      padding: 20px;
+      border: 1px solid rgba(82, 151, 239, .2);
+      border-radius: 14px;
+      background: rgba(3, 18, 38, .54);
+    }
+
+    .mqtt-command-panel h3 {
+      margin: 0;
+      font-size: 17px;
+    }
+
+    .mqtt-command-panel > p {
+      margin: 7px 0 16px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.65;
+    }
+
+    .mqtt-field-label {
+      display: grid;
+      gap: 7px;
+      color: #9fbcda;
+      font-size: 12px;
+      font-weight: 750;
+    }
+
+    .mqtt-output-stack {
+      display: grid;
+      gap: 12px;
+    }
+
+    .mqtt-output-block {
+      display: grid;
+      gap: 7px;
+    }
+
+    .mqtt-output-label {
+      color: #9fbcda;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .mqtt-output-block .example {
+      min-height: 0;
+      margin: 0;
+    }
+
+    .mqtt-telemetry-sample { max-height: 320px; }
+
+    .mqtt-runtime-note {
+      margin: 14px 0 0;
+      padding: 12px 14px;
+      border: 1px solid rgba(255, 189, 89, .2);
+      border-radius: 9px;
+      color: #e3c98f;
+      background: rgba(255, 189, 89, .055);
+      font-size: 12px;
+      line-height: 1.65;
+    }
+
+    @media (max-width: 1000px) {
+      .mqtt-topic-grid,
+      .mqtt-command-grid,
+      .mqtt-credential-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 640px) {
+      .mqtt-topic-card,
+      .mqtt-command-panel { padding: 17px; }
+      .mqtt-topic-card h3 { font-size: 16px; }
+      .mqtt-topic-code { font-size: 12px; }
+      .mqtt-credential-head { align-items: stretch; flex-direction: column; }
+      .mqtt-credential-status { width: fit-content; }
+      .mqtt-secret-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .mqtt-secret-row input { grid-column: 1 / -1; }
+      .mqtt-secret-row .mqtt-secret-action { width: 100%; }
+      .mqtt-secret-row .mqtt-secret-action:only-of-type { grid-column: 1 / -1; }
+    }
+    .http-api-shell {
+      display: grid;
+      grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    .http-case-panel,
+    .http-console-panel {
+      min-width: 0;
+      border: 1px solid rgba(82, 151, 239, .2);
+      border-radius: 14px;
+      background: linear-gradient(145deg, rgba(5, 29, 58, .9), rgba(3, 18, 38, .72));
+    }
+
+    .http-case-panel {
+      position: sticky;
+      top: 98px;
+      max-height: calc(100vh - 120px);
+      overflow: auto;
+    }
+
+    .http-console-stack { display: grid; gap: 16px; min-width: 0; }
+
+    .http-panel-head {
+      display: flex;
+      padding: 18px 19px;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid rgba(82, 151, 239, .16);
+    }
+
+    .http-panel-head h3 { margin: 0; font-size: 17px; }
+    .http-panel-head p { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+
+    .http-runtime-badge,
+    .http-selected-case {
+      display: inline-flex;
+      min-height: 29px;
+      padding: 0 10px;
+      align-items: center;
+      border: 1px solid rgba(89, 229, 255, .26);
+      border-radius: 999px;
+      color: var(--cyan);
+      background: rgba(89, 229, 255, .06);
+      font-size: 11px;
+      font-weight: 850;
+      white-space: nowrap;
+    }
+
+    .http-case-groups { display: grid; gap: 18px; padding: 17px; }
+    .http-case-group { display: grid; gap: 9px; }
+
+    .http-case-group-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #9fbcda;
+      font-size: 11px;
+      font-weight: 850;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .http-case-list { display: grid; gap: 8px; }
+
+    .http-case {
+      display: grid;
+      width: 100%;
+      padding: 12px 13px;
+      gap: 8px;
+      border: 1px solid rgba(82, 151, 239, .16);
+      border-radius: 10px;
+      color: #c9dcef;
+      background: rgba(2, 16, 34, .46);
+      text-align: left;
+      cursor: pointer;
+      transition: border-color .16s ease, background .16s ease, transform .16s ease;
+    }
+
+    .http-case:hover {
+      border-color: rgba(89, 229, 255, .38);
+      background: rgba(8, 43, 78, .62);
+      transform: translateY(-1px);
+    }
+
+    .http-case.active {
+      border-color: rgba(89, 229, 255, .62);
+      background: linear-gradient(135deg, rgba(30, 117, 184, .22), rgba(5, 31, 60, .72));
+      box-shadow: inset 3px 0 0 var(--cyan);
+    }
+
+    .http-case.danger { border-color: rgba(255, 123, 137, .22); }
+
+    .http-case-top { display: flex; align-items: center; gap: 9px; }
+
+    .http-method-badge {
+      display: inline-flex;
+      min-width: 52px;
+      min-height: 24px;
+      padding: 0 7px;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid rgba(89, 229, 255, .24);
+      border-radius: 6px;
+      color: var(--cyan);
+      background: rgba(89, 229, 255, .06);
+      font: 850 10px/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+
+    .method-post .http-method-badge { border-color: rgba(94, 230, 168, .28); color: var(--green); background: rgba(94, 230, 168, .06); }
+    .method-patch .http-method-badge,
+    .method-put .http-method-badge { border-color: rgba(255, 189, 89, .3); color: var(--warning); background: rgba(255, 189, 89, .06); }
+
+    .http-case-title { min-width: 0; font-size: 13px; font-weight: 800; }
+
+    .http-case-path {
+      color: #8eb6dc;
+      font: 11px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+      overflow-wrap: anywhere;
+    }
+
+    .http-case-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    .http-mini-pill {
+      display: inline-flex;
+      min-height: 22px;
+      padding: 0 7px;
+      align-items: center;
+      border: 1px solid rgba(145, 172, 206, .18);
+      border-radius: 999px;
+      color: #91acce;
+      background: rgba(145, 172, 206, .04);
+      font-size: 10px;
+      font-weight: 750;
+    }
+
+    .http-mini-pill.danger {
+      border-color: rgba(255, 123, 137, .32);
+      color: #ff9aa5;
+      background: rgba(255, 123, 137, .08);
+    }
+
+    .http-request-body { display: grid; gap: 14px; padding: 19px; }
+
+    .http-field-label {
+      display: grid;
+      gap: 7px;
+      color: #a6c4e2;
+      font-size: 12px;
+      font-weight: 780;
+    }
+
+    .http-route-row { display: grid; grid-template-columns: 126px minmax(0, 1fr); gap: 9px; }
+    .http-route-row .control { width: 100%; min-width: 0; }
+    .http-request-body textarea.control { min-height: 170px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; line-height: 1.6; }
+
+    .http-session-card {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 12px;
+      padding: 13px 14px;
+      align-items: center;
+      border: 1px solid rgba(69, 201, 255, .2);
+      border-radius: 10px;
+      color: #9fbad6;
+      background: rgba(69, 201, 255, .045);
+      font-size: 12px;
+      line-height: 1.55;
+    }
+    .http-session-card strong { color: var(--cyan); white-space: nowrap; }
+
+
+
+    .http-expected-card {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 12px;
+      padding: 13px 14px;
+      align-items: center;
+      border: 1px solid rgba(94, 230, 168, .18);
+      border-radius: 10px;
+      background: rgba(94, 230, 168, .045);
+    }
+
+    .http-expected-status { color: var(--green); font-size: 12px; font-weight: 900; white-space: nowrap; }
+    .http-expected-assertion { color: #9fbad6; font-size: 12px; line-height: 1.55; }
+
+    .http-toolbar { display: flex; flex-wrap: wrap; gap: 9px; }
+    .http-toolbar .action { flex: 1 1 190px; }
+
+    .http-secondary {
+      min-height: 44px;
+      padding: 0 15px;
+      border: 1px solid rgba(82, 151, 239, .25);
+      border-radius: 8px;
+      color: #b8d7f4;
+      background: rgba(59, 185, 255, .06);
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .http-secondary:hover { border-color: var(--line-bright); color: var(--cyan); }
+    .http-secondary:disabled { cursor: wait; opacity: .58; }
+
+    .http-code-panel { display: grid; gap: 8px; }
+    .http-code-panel .example { min-height: 0; margin: 0; }
+
+    .http-code-label {
+      color: #9fbcda;
+      font-size: 11px;
+      font-weight: 850;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .http-response-head {
+      display: flex;
+      padding: 17px 19px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid rgba(82, 151, 239, .16);
+    }
+
+    .http-result-badge {
+      display: inline-flex;
+      min-height: 30px;
+      padding: 0 11px;
+      align-items: center;
+      border: 1px solid rgba(145, 172, 206, .2);
+      border-radius: 999px;
+      color: #9fb6ce;
+      background: rgba(145, 172, 206, .05);
+      font-size: 11px;
+      font-weight: 900;
+    }
+
+    .http-result-badge.pass { border-color: rgba(94, 230, 168, .35); color: var(--green); background: rgba(94, 230, 168, .07); }
+    .http-result-badge.fail { border-color: rgba(255, 123, 137, .36); color: var(--danger); background: rgba(255, 123, 137, .07); }
+
+    .http-response-meta { color: var(--muted); font-size: 12px; text-align: right; }
+    .http-response-body { padding: 18px; }
+    .http-response-body .example { min-height: 260px; max-height: 620px; margin: 0; }
+
+    .http-history-list { display: grid; gap: 8px; padding: 15px 18px 18px; }
+
+    .http-history-item {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: center;
+      padding: 10px 11px;
+      border: 1px solid rgba(82, 151, 239, .13);
+      border-radius: 9px;
+      background: rgba(2, 16, 34, .42);
+      font-size: 11px;
+    }
+
+    .http-history-item.pass { border-left: 3px solid var(--green); }
+    .http-history-item.fail { border-left: 3px solid var(--danger); }
+    .http-history-route { min-width: 0; color: #b6d2ec; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+    .http-history-meta { color: var(--muted); white-space: nowrap; }
+    .http-history-empty { padding: 10px 0; color: var(--muted); font-size: 12px; text-align: center; }
+
+    @media (max-width: 1180px) {
+      .http-api-shell { grid-template-columns: 1fr; }
+      .http-case-panel { position: static; max-height: none; }
+      .http-case-groups { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 820px) {
+      .http-case-groups { grid-template-columns: 1fr; }
+      .http-route-row,
+      .http-response-head { align-items: flex-start; flex-direction: column; }
+      .http-response-meta { text-align: left; }
+    }
+
+    @media (max-width: 560px) {
+      .http-panel-head { align-items: stretch; flex-direction: column; }
+      .http-runtime-badge,
+      .http-selected-case { width: fit-content; }
+      .http-history-item { grid-template-columns: 1fr; }
+      .http-history-meta { white-space: normal; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        scroll-behavior: auto !important;
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark">IO</div>
+        <div>
+          <strong>协议工作台</strong>
+          <small>Protocol-specific Workspace</small>
+        </div>
+      </div>
+      <nav class="page-nav" aria-label="页面导航">
+        <a class="nav-link" href="/">设备管理</a>
+        <a class="nav-link active" href="/protocols" aria-current="location">协议管理</a>
+        <form class="logout-form" method="post" action="/logout"><button class="nav-link" type="submit">退出登录</button></form>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <nav class="protocol-tabs" aria-label="协议页面">
+      <a class="protocol-tab" data-protocol="modbus" href="/protocols/modbus">Modbus TCP</a>
+      <a class="protocol-tab" data-protocol="s7" href="/protocols/s7">Siemens S7</a>
+      <a class="protocol-tab" data-protocol="opcua" href="/protocols/opcua">OPC UA</a>
+      <a class="protocol-tab" data-protocol="iec61850" href="/protocols/iec61850">IEC 61850</a>
+      <a class="protocol-tab" data-protocol="mqtt" href="/protocols/mqtt">MQTT</a>
+      <a class="protocol-tab" data-protocol="http" href="/protocols/http">HTTP / REST</a>
+    </nav>
+
+    <section class="hero">
+      <p id="hero-eyebrow" class="eyebrow">Protocol Workspace</p>
+      <h1 id="protocol-title">协议详情</h1>
+      <p id="protocol-summary" class="hero-copy">正在读取协议配置与设备模型…</p>
+      <div class="endpoint-line">
+        <code id="protocol-endpoint" class="endpoint-code">加载中…</code>
+        <button id="copy-protocol-endpoint" class="connection-copy" type="button" disabled>复制地址</button>
+        <span class="live-badge">运行实例</span>
+      </div>
+    </section>
+
+    <section id="feature-grid" class="feature-grid" aria-label="协议特性"></section>
+
+    <section class="panel" aria-labelledby="connection-title">
+      <div class="panel-head">
+        <div>
+          <h2 id="connection-title">连接参数</h2>
+          <p>来自当前运行配置，不使用静态副本；每个参数均可一键复制。</p>
+        </div>
+      </div>
+      <div id="connection-grid" class="connection-grid">
+        <div class="connection-item"><span>状态</span><code>正在读取…</code></div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="tool-title">
+      <div class="panel-head">
+        <div>
+          <h2 id="tool-title">协议工具</h2>
+          <p id="tool-description">根据协议特点提供专属调试功能。</p>
+        </div>
+      </div>
+      <div id="tool-body" class="tool-body"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="mapping-title">
+      <div class="panel-head">
+        <div>
+          <h2 id="mapping-title">地址与实时数据</h2>
+          <p id="mapping-description">地址与实时值来自同一个设备模型。</p>
+        </div>
+        <div class="filters">
+          <input id="mapping-search" class="control" type="search" placeholder="搜索字段、名称或地址" aria-label="搜索字段、名称或地址">
+          <select id="view-filter" class="control" aria-label="协议视图筛选"></select>
+          <select id="access-filter" class="control" aria-label="读写权限筛选">
+            <option value="">全部权限</option>
+            <option value="write">可读写</option>
+            <option value="read">只读</option>
+          </select>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr id="mapping-head"></tr></thead>
+          <tbody id="mapping-body">
+            <tr><td class="empty">正在读取地址映射…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const definitions = {
+      modbus: {
+        title: "Modbus TCP",
+        eyebrow: "Industrial Register Workspace",
+        summary: "面向寄存器与线圈的工业采集页面。按数据区、功能码、偏移地址和缩放系数组织点位，实时值与设备模型同步。",
+        addressKey: "modbus",
+        mappingTitle: "寄存器与线圈映射",
+        mappingDescription: "区分 Input Register、Holding Register 与 Coil，并展示偏移地址及缩放系数。",
+        features: [
+          ["设备标识", "unit_id = 1", "客户端连接时使用相同的 Unit Identifier。"],
+          ["数据模型", "IR / HR / Coil", "测量值只读，设定值与控制位按权限写入。"],
+          ["字节序", "Big Endian", "寄存器采用 Modbus 网络字节序。"]
+        ]
+      },
+      s7: {
+        title: "Siemens S7",
+        eyebrow: "S7comm DB Workspace",
+        summary: "面向 PLC 数据块的采集页面。按 DB1 字节偏移、REAL 与位地址组织点位，突出 rack、slot 和存储布局。",
+        addressKey: "s7",
+        mappingTitle: "DB1 地址布局",
+        mappingDescription: "显示 DB1 中的 REAL 测量与设定值，以及 DBX 控制和报警位。",
+        features: [
+          ["连接参数", "rack 0 / slot 1", "客户端需使用与运行配置一致的机架与槽位。"],
+          ["数据块", "DB1", "核心测量、设定、控制与报警集中在 DB1。"],
+          ["数据类型", "REAL / BOOL", "DBD 使用 32 位 REAL，DBX 使用单个位地址。"]
+        ]
+      },
+      opcua: {
+        title: "OPC UA",
+        eyebrow: "Namespace Node Browser",
+        summary: "面向信息模型与节点的采集页面。按 namespace、NodeId、数据类型、质量和写权限浏览全部点位。",
+        addressKey: "opcua",
+        mappingTitle: "OPC UA 节点浏览器",
+        mappingDescription: "namespace 2 下的 NodeId 与数据库字段保持一一对应。",
+        features: [
+          ["命名空间", "ns = 2", "业务节点位于模拟器注册的 namespace 2。"],
+          ["节点标识", "String NodeId", "格式为 ns=2;s=字段名，便于按字段定位。"],
+          ["访问模型", "Read / Write", "可写节点与设备模型 writable 属性保持一致。"]
+        ]
+      },
+      iec61850: {
+        title: "IEC 61850",
+        eyebrow: "IED · MMS · RFC 1006",
+        summary: "面向变电站自动化信息模型的只读 MMS 工作台。浏览 IED、逻辑设备、逻辑节点和 GGIO 测量值，实时数据与热力站模型同步。",
+        addressKey: "iec61850",
+        mappingTitle: "IEC 61850 IED 数据模型",
+        mappingDescription: "8 个热力站核心测量映射到 GGIO1.AnIn1..8，使用 MV 公共数据类和 MX 功能约束。",
+        features: [
+          ["传输栈", "MMS over TCP", "使用 RFC 1006、COTP、ACSE 和 MMS 建立关联。"],
+          ["数据模型", "LLN0 / LPHD1 / GGIO1", "包含逻辑设备基础节点和 8 个 MV 测量对象。"],
+          ["访问边界", "Read-only · FC=MX", "当前实例只模拟遥测读取，不开放控制写入、GOOSE 或采样值。"]
+        ]
+      },
+      mqtt: {
+        title: "MQTT",
+        eyebrow: "Topic · Telemetry · Command",
+        summary: "面向 Broker 的发布订阅工作台。集中展示当前连接地址、MQTT 账号与密码、遥测 Topic、命令 Topic，以及可直接使用的客户端命令。",
+        addressKey: "mqtt",
+        mappingTitle: "MQTT 字段与命令映射",
+        mappingDescription: "每个点位均随 telemetry 发布；writable 点位同时接受 command Topic 下发。m_002t_n 按 n=1..5 展开。",
+        features: [
+          ["协议会话", "MQTT 3.1.1", "Clean Session=true，Keep Alive=30 秒。"],
+          ["传输语义", "QoS 0 · Retain false", "遥测与命令均采用至多一次投递，不保留历史消息。"],
+          ["消息方向", "Telemetry OUT / Command IN", "设备发布全量遥测，并订阅单点或批量控制命令。"]
+        ]
+      },
+      http: {
+        title: "HTTP / REST",
+        eyebrow: "REST · Contract · Test Cases",
+        summary: "以 API 自动化测试为契约的在线工作台。按只读、写入和场景用例组织请求，并核对状态码、响应断言、耗时与返回内容。",
+        addressKey: "http",
+        mappingTitle: "HTTP telemetry / control 字段映射",
+        mappingDescription: "区分 telemetry 只读字段与 control 可写字段，并显示当前实时值及数据类型。",
+        features: [
+          ["API 契约", "/api/v1", "覆盖 health、state、config、device、point、scenario 和 HTTP device。"],
+          ["请求格式", "JSON · Same Origin", "GET 读取运行态；PATCH / POST 执行设备、点位和场景写入。"],
+          ["访问方式", "登录会话", "页面与全部 API 统一使用登录 Cookie；写接口不再要求单独鉴权请求头。"]
+        ]
+      }
+    };
+
+    const protocolKey = location.pathname.replace(/\/+$/, "").split("/").pop().toLowerCase();
+    const definition = definitions[protocolKey];
+    const title = document.getElementById("protocol-title");
+    const summary = document.getElementById("protocol-summary");
+    const endpoint = document.getElementById("protocol-endpoint");
+    const featureGrid = document.getElementById("feature-grid");
+    const connectionGrid = document.getElementById("connection-grid");
+    const copyProtocolEndpoint = document.getElementById("copy-protocol-endpoint");
+    const toolTitle = document.getElementById("tool-title");
+    const toolDescription = document.getElementById("tool-description");
+    const toolBody = document.getElementById("tool-body");
+    const mappingTitle = document.getElementById("mapping-title");
+    const mappingDescription = document.getElementById("mapping-description");
+    const mappingSearch = document.getElementById("mapping-search");
+    const viewFilter = document.getElementById("view-filter");
+    const accessFilter = document.getElementById("access-filter");
+    const mappingHead = document.getElementById("mapping-head");
+    const mappingBody = document.getElementById("mapping-body");
+
+    let config = null;
+    let device = null;
+    let protocolPoints = [];
+    let currentHeaders = [];
+
+    if (!definition) {
+      location.replace("/protocols");
+    }
+
+    document.querySelectorAll("[data-protocol]").forEach(function (tab) {
+      const active = tab.getAttribute("data-protocol") === protocolKey;
+      tab.classList.toggle("active", active);
+      if (active) tab.setAttribute("aria-current", "page");
+      else tab.removeAttribute("aria-current");
+    });
+
+    document.title = definition.title + " · 协议工作台";
+    document.getElementById("hero-eyebrow").textContent = definition.eyebrow;
+    title.textContent = definition.title;
+    summary.textContent = definition.summary;
+    mappingTitle.textContent = definition.mappingTitle;
+    mappingDescription.textContent = definition.mappingDescription;
+
+    definition.features.forEach(function (feature) {
+      const card = document.createElement("article");
+      card.className = "feature-card";
+      const label = document.createElement("span");
+      label.textContent = feature[0];
+      const value = document.createElement("strong");
+      value.textContent = feature[1];
+      const note = document.createElement("p");
+      note.textContent = feature[2];
+      card.append(label, value, note);
+      featureGrid.appendChild(card);
+    });
+
+    function fetchJSON(path) {
+      return fetch(path, {headers: {"Accept": "application/json"}}).then(function (response) {
+        if (response.status === 401) {
+          window.location.replace("/login");
+          throw new Error("登录会话已失效");
+        }
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return response.json();
+      });
+    }
+
+    function displayValue(point) {
+      let value = point.value;
+      if (typeof value === "object") value = JSON.stringify(value);
+      const text = String(value == null ? "—" : value);
+      return text + (point.unit ? " " + point.unit : "");
+    }
+
+    async function copyConnectionValue(value, button) {
+      if (!value || value === "—") return;
+      const original = button.textContent;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(value);
+        } else {
+          const helper = document.createElement("textarea");
+          helper.value = value;
+          helper.style.position = "fixed";
+          helper.style.opacity = "0";
+          document.body.appendChild(helper);
+          helper.select();
+          document.execCommand("copy");
+          helper.remove();
+        }
+        button.textContent = "已复制";
+      } catch (error) {
+        button.textContent = "复制失败";
+      }
+      window.setTimeout(function () { button.textContent = original; }, 1400);
+    }
+
+    function addConnection(label, value) {
+      const text = value == null ? "—" : String(value);
+      const item = document.createElement("div");
+      item.className = "connection-item";
+      const key = document.createElement("span");
+      key.textContent = label;
+      const valueRow = document.createElement("div");
+      valueRow.className = "connection-value-row";
+      const output = document.createElement("code");
+      output.textContent = text;
+      const copy = document.createElement("button");
+      copy.className = "connection-copy";
+      copy.type = "button";
+      copy.textContent = "复制";
+      copy.setAttribute("aria-label", "复制" + label);
+      copy.disabled = text === "—";
+      copy.addEventListener("click", function () { copyConnectionValue(text, copy); });
+      valueRow.append(output, copy);
+      item.append(key, valueRow);
+      connectionGrid.appendChild(item);
+    }
+
+    function mqttRuntimeInfo() {
+      const brokerURL = new URL(config.mqtt.broker);
+      const rawHost = location.hostname || brokerURL.hostname;
+      const host = rawHost.includes(":") && !rawHost.startsWith("[") ? "[" + rawHost + "]" : rawHost;
+      const port = brokerURL.port || "1883";
+      const reportPoint = device.points.find(function (point) { return point.id === "report_interval"; });
+      const reportValue = reportPoint ? Number(reportPoint.value) : 2;
+      const reportSeconds = Number.isFinite(reportValue) && reportValue >= 1 ? reportValue : 2;
+      let authArgs = "";
+      if (config.mqtt.username_configured) authArgs += ' -u "$MQTT_USERNAME"';
+      if (config.mqtt.password_configured) authArgs += ' -P "$MQTT_PASSWORD"';
+      let authLabel = "未配置";
+      if (config.mqtt.username_configured && config.mqtt.password_configured) authLabel = "用户名 + 密码已配置";
+      else if (config.mqtt.username_configured) authLabel = "用户名已配置";
+      return {
+        host: host,
+        port: port,
+        publicURL: "mqtt://" + host + ":" + port,
+        reportSeconds: reportSeconds,
+        authArgs: authArgs,
+        authLabel: authLabel
+      };
+    }
+
+    function mqttTelemetrySample() {
+      const telemetry = {};
+      ["aligntime", "m_001t", "m_002t", "m_002t_1", "m_002t_2", "m_002t_3", "m_002t_4", "m_002t_5", "m_026t_1"].forEach(function (pointID) {
+        const point = device.points.find(function (item) { return item.id === pointID; });
+        if (point) telemetry[point.id] = point.value;
+      });
+      return JSON.stringify({
+        device_id: device.id,
+        timestamp: new Date().toISOString(),
+        sequence: 1,
+        quality: "good",
+        telemetry: telemetry
+      }, null, 2);
+    }
+
+    function mqttCommandValue(point, raw) {
+      if (!point) throw new Error("请选择可写点位");
+      if (point.type === "boolean") {
+        const normalized = raw.trim().toLowerCase();
+        if (!["true", "false", "1", "0"].includes(normalized)) {
+          throw new Error("布尔值请输入 true、false、1 或 0");
+        }
+        return normalized === "true" || normalized === "1";
+      }
+      if (point.type === "integer" || point.type === "float") {
+        const value = Number(raw);
+        if (!Number.isFinite(value)) throw new Error("数值格式无效");
+        if (point.type === "integer" && !Number.isInteger(value)) throw new Error("该点位需要整数");
+        return value;
+      }
+      return raw;
+    }
+
+    function connectionValues() {
+      const values = [];
+      if (protocolKey === "modbus") {
+        values.push(["endpoint", device.endpoints.modbus]);
+        values.push(["listen", config.modbus.listen]);
+        values.push(["unit_id", config.modbus.unit_id]);
+        values.push(["transport", "TCP"]);
+      } else if (protocolKey === "s7") {
+        values.push(["endpoint", device.endpoints.s7]);
+        values.push(["listen", config.s7.listen]);
+        values.push(["rack / slot", config.s7.rack + " / " + config.s7.slot]);
+        values.push(["data block", "DB1"]);
+      } else if (protocolKey === "opcua") {
+        values.push(["endpoint", device.endpoints.opcua]);
+        values.push(["bind", config.opcua.listen_host + ":" + config.opcua.port]);
+        values.push(["namespace", "2"]);
+        values.push(["NodeId type", "String"]);
+      } else if (protocolKey === "iec61850") {
+        values.push(["endpoint", device.endpoints.iec61850]);
+        values.push(["bind", config.iec61850.listen_host + ":" + config.iec61850.port]);
+        values.push(["IED name", config.iec61850.ied_name]);
+        values.push(["MMS domain", config.iec61850.ied_name + config.iec61850.logical_device]);
+        values.push(["logical device", config.iec61850.logical_device]);
+        values.push(["functional constraint", "MX"]);
+      } else if (protocolKey === "mqtt") {
+        const mqttInfo = mqttRuntimeInfo();
+        values.push(["公开 Broker", mqttInfo.publicURL]);
+        values.push(["Client ID", config.mqtt.client_id || "iot-simulator-mqtt-device"]);
+        values.push(["遥测 Topic", config.mqtt.publish_topic]);
+        values.push(["命令 Topic", config.mqtt.command_topic]);
+        values.push(["鉴权", mqttInfo.authLabel]);
+        values.push(["QoS", "0"]);
+        values.push(["Retain", "false"]);
+        values.push(["发布周期", mqttInfo.reportSeconds + " 秒"]);
+      } else {
+        values.push(["Base URL", location.origin]);
+        values.push(["API version", "/api/v1"]);
+        values.push(["Device resource", "/api/v1/devices/heating-station"]);
+        values.push(["Telemetry", "/api/v1/http-device/telemetry"]);
+        values.push(["Control", "/api/v1/http-device/control"]);
+        values.push(["Scenarios", "/api/v1/scenarios"]);
+        values.push(["Content-Type", "application/json; charset=utf-8"]);
+        values.push(["Access", "Login session cookie"]);
+      }
+      return values;
+    }
+
+    function staticTool(titleText, descriptionText, cards, exampleText) {
+      toolTitle.textContent = titleText;
+      toolDescription.textContent = descriptionText;
+      const grid = document.createElement("div");
+      grid.className = "tool-grid";
+      cards.forEach(function (item) {
+        const card = document.createElement("article");
+        card.className = "tool-card";
+        const heading = document.createElement("strong");
+        heading.textContent = item[0];
+        const note = document.createElement("p");
+        note.textContent = item[1];
+        card.append(heading, note);
+        grid.appendChild(card);
+      });
+      toolBody.replaceChildren(grid);
+      if (exampleText) {
+        const example = document.createElement("pre");
+        example.className = "example";
+        example.textContent = exampleText;
+        toolBody.appendChild(example);
+      }
+    }
+
+    function renderModbusTool() {
+      const host = location.hostname;
+      const port = String(config.modbus.listen).split(":").pop();
+      staticTool(
+        "数据区与功能码",
+        "浏览器不直接建立原始 Modbus TCP 连接；实时值由同一设备模型 API 提供。",
+        [
+          ["Input Register · FC04", "一次侧和二次1区核心测量，只读。"],
+          ["Holding Register · FC03/06/16", "温度、压差、阀门与泵频率设定，可写。"],
+          ["Coil · FC01/05/15", "PLC 模式、阀门控制和智慧控制许可。"],
+          ["缩放系数", "地址映射中的 ×0.1、×0.001 等用于原始整数换算。"]
+        ],
+        "mbpoll -m tcp -a " + config.modbus.unit_id + " -r 1 -c 16 -t 3:int " + host + " -p " + port
+      );
+    }
+
+    function renderS7Tool() {
+      staticTool(
+        "DB1 内存布局",
+        "按 S7 数据类型与字节偏移组织核心测量、设定值和控制位。",
+        [
+          ["DB1.DBD0..60", "核心温度、压力、流量、热量与反馈，REAL。"],
+          ["DB1.DBD64..76", "供温、压差、阀门与泵频率设定，REAL，可写。"],
+          ["DB1.DBX80.0..7", "控制模式、运行状态与报警位，BOOL。"],
+          ["访问边界", "未映射地址与只读地址会返回 S7 访问错误。"]
+        ],
+        device.endpoints.s7 + "\nRead example: DB1.DBD0 / REAL\nWrite example: DB1.DBD64 / REAL"
+      );
+    }
+
+    function renderOPCUATool() {
+      staticTool(
+        "节点模型说明",
+        "使用 NodeId、数据类型、质量与权限定位 OPC UA 变量节点。",
+        [
+          ["NodeId", "ns=2;s=字段名，与数据库字段名保持一致。"],
+          ["BrowseName", "使用点位字段名，DisplayName 使用中文名称。"],
+          ["Quality", "页面实时展示设备模型中的 good、stale 等质量。"],
+          ["Write", "仅 writable=true 的变量节点接受写入。"]
+        ],
+        "Endpoint: " + device.endpoints.opcua + "\nExample NodeId: ns=2;s=m_026t_1"
+      );
+    }
+
+    function renderIEC61850Tool() {
+      const domain = config.iec61850.ied_name + config.iec61850.logical_device;
+      staticTool(
+        "IED 数据模型与读取示例",
+        "使用支持自定义 TCP 端口的 IEC 61850 客户端连接，并按 ObjectReference 和 FC=MX 读取。",
+        [
+          ["LLN0", "逻辑设备零节点，包含模式、健康状态和铭牌信息。"],
+          ["LPHD1", "物理设备节点，包含物理铭牌、健康状态和代理状态。"],
+          ["GGIO1.AnIn1..8", "标准 MV 测量对象；mag.f 为 Float32，q 为质量，t 为 UTC 时间。"],
+          ["网络范围", "当前仅启用可路由的 MMS/TCP；GOOSE 与 SV 属于二层组播，本模拟器未启用。"]
+        ],
+        "Endpoint: " + device.endpoints.iec61850 + "\nRead: " + domain + "/GGIO1.AnIn1.mag.f [FC=MX]"
+      );
+    }
+
+    function renderMQTTTool() {
+      toolTitle.textContent = "MQTT Topic 与消息调试";
+      toolDescription.textContent = "查看消息方向和 Topic 语义，生成单点或批量 JSON，并获得可直接使用的 mosquitto 客户端命令。";
+      toolBody.innerHTML =
+        '<div class="mqtt-topic-grid">' +
+          '<article class="mqtt-topic-card telemetry">' +
+            '<div class="mqtt-topic-head"><div><span class="mqtt-topic-kicker">设备发布</span><h3>遥测 Topic</h3></div><span class="mqtt-direction">OUT</span></div>' +
+            '<code id="mqtt-telemetry-topic" class="mqtt-topic-code"></code>' +
+            '<div class="mqtt-topic-meta"><span class="mqtt-meta-pill">QoS 0</span><span class="mqtt-meta-pill">Retain false</span><span id="mqtt-report-interval" class="mqtt-meta-pill"></span></div>' +
+            '<p class="mqtt-topic-copy">周期发布全量 JSON envelope：device_id、timestamp、sequence、quality 和 telemetry。采集时间位于 telemetry.aligntime；一次分区回温展开为 telemetry.m_002t_1 至 telemetry.m_002t_5。</p>' +
+          '</article>' +
+          '<article class="mqtt-topic-card command">' +
+            '<div class="mqtt-topic-head"><div><span class="mqtt-topic-kicker">设备订阅</span><h3>命令 Topic</h3></div><span class="mqtt-direction inbound">IN</span></div>' +
+            '<code id="mqtt-command-topic" class="mqtt-topic-code"></code>' +
+            '<div class="mqtt-topic-meta"><span class="mqtt-meta-pill">QoS 0</span><span class="mqtt-meta-pill">单点 point/value</span><span class="mqtt-meta-pill">批量 values</span></div>' +
+            '<p class="mqtt-topic-copy">仅 writable 点位接受写入。单点使用 point/value，批量使用 values 对象；服务会进行点位权限和数据类型校验。</p>' +
+          '</article>' +
+        '</div>' +
+        '<section class="mqtt-credential-panel" aria-labelledby="mqtt-credential-title">' +
+          '<div class="mqtt-credential-head"><div><h3 id="mqtt-credential-title">MQTT 账号与密码</h3><p>登录后直接显示当前 Broker 连接凭据，可一键复制或隐藏密码。</p></div><span id="mqtt-credential-status" class="mqtt-credential-status" role="status" aria-live="polite">读取中…</span></div>' +
+          '<div class="mqtt-credential-grid">' +
+            '<label class="mqtt-secret-field"><span>账号（Username）</span><div class="mqtt-secret-row"><input id="mqtt-username" class="control" type="text" readonly spellcheck="false" value="读取中…"><button id="copy-mqtt-username" class="mqtt-secret-action" type="button" disabled>复制账号</button></div></label>' +
+            '<label class="mqtt-secret-field"><span>密码（Password）</span><div class="mqtt-secret-row"><input id="mqtt-password" class="control" type="text" readonly spellcheck="false" value=""><button id="toggle-mqtt-password" class="mqtt-secret-action" type="button" disabled>隐藏</button><button id="copy-mqtt-password" class="mqtt-secret-action" type="button" disabled>复制密码</button></div></label>' +
+          '</div>' +
+          '<div class="mqtt-credential-foot">此凭据仅用于 MQTT Broker，与网页登录账号不同。账号与密码由 /api/v1/mqtt-credentials 动态加载并直接显示，不写入页面源码或 localStorage；请勿在公共环境分享。</div>' +
+        '</section>' +
+        '<div class="mqtt-command-grid">' +
+          '<section class="mqtt-command-panel">' +
+            '<h3>命令构建器</h3><p>选择载荷模式和可写点位，页面将同步生成 JSON 与发布命令。</p>' +
+            '<div class="field-stack">' +
+              '<label class="mqtt-field-label">载荷模式<select id="mqtt-command-mode" class="control"><option value="single">单点 · point/value</option><option value="batch">批量 · values</option></select></label>' +
+              '<label class="mqtt-field-label">可写点位<select id="mqtt-point" class="control"></select></label>' +
+              '<label class="mqtt-field-label">命令值<input id="mqtt-value" class="control" aria-label="命令值"></label>' +
+              '<div id="mqtt-value-hint" class="subtle"></div>' +
+              '<button id="build-mqtt" class="action" type="button">生成 MQTT 命令</button>' +
+            '</div>' +
+            '<div id="mqtt-auth-note" class="mqtt-runtime-note"></div>' +
+          '</section>' +
+          '<section class="mqtt-command-panel">' +
+            '<h3>消息与客户端命令</h3><p>命令使用 MQTT 3.1.1、QoS 0；遥测消息不设置 Retain。</p>' +
+            '<div class="mqtt-output-stack">' +
+              '<div class="mqtt-output-block"><span class="mqtt-output-label">JSON payload</span><pre id="mqtt-payload-output" class="example">等待生成…</pre></div>' +
+              '<div class="mqtt-output-block"><span class="mqtt-output-label">发布命令 · mosquitto_pub</span><pre id="mqtt-publish-output" class="example">等待生成…</pre></div>' +
+              '<div class="mqtt-output-block"><span class="mqtt-output-label">订阅遥测 · mosquitto_sub</span><pre id="mqtt-subscribe-output" class="example"></pre></div>' +
+              '<div class="mqtt-output-block"><span class="mqtt-output-label">实时遥测 envelope 示例</span><pre id="mqtt-telemetry-sample" class="example mqtt-telemetry-sample"></pre></div>' +
+            '</div>' +
+          '</section>' +
+        '</div>';
+
+      const mqttInfo = mqttRuntimeInfo();
+      const pointSelect = document.getElementById("mqtt-point");
+      const modeSelect = document.getElementById("mqtt-command-mode");
+      const valueInput = document.getElementById("mqtt-value");
+      const valueHint = document.getElementById("mqtt-value-hint");
+      const payloadOutput = document.getElementById("mqtt-payload-output");
+      const publishOutput = document.getElementById("mqtt-publish-output");
+      const subscribeOutput = document.getElementById("mqtt-subscribe-output");
+      const mqttUsername = document.getElementById("mqtt-username");
+      const mqttPassword = document.getElementById("mqtt-password");
+      const credentialStatus = document.getElementById("mqtt-credential-status");
+      const copyUsername = document.getElementById("copy-mqtt-username");
+      const copyPassword = document.getElementById("copy-mqtt-password");
+      const togglePassword = document.getElementById("toggle-mqtt-password");
+
+      document.getElementById("mqtt-telemetry-topic").textContent = config.mqtt.publish_topic;
+      document.getElementById("mqtt-command-topic").textContent = config.mqtt.command_topic;
+      document.getElementById("mqtt-report-interval").textContent = "每 " + mqttInfo.reportSeconds + " 秒";
+      document.getElementById("mqtt-auth-note").textContent =
+        "公开 Broker：" + mqttInfo.publicURL + " · 鉴权：" + mqttInfo.authLabel +
+        "。客户端命令使用环境变量占位，实际账号密码可在上方查看和复制。";
+      document.getElementById("mqtt-telemetry-sample").textContent = mqttTelemetrySample();
+      subscribeOutput.textContent =
+        "mosquitto_sub -h " + mqttInfo.host + " -p " + mqttInfo.port +
+        " -V mqttv311" + mqttInfo.authArgs + " -q 0 -t '" +
+        config.mqtt.publish_topic + "' -v";
+
+      async function copyMQTTCredential(value, button) {
+        if (!value) return;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(value);
+          } else {
+            const helper = document.createElement("textarea");
+            helper.value = value;
+            helper.style.position = "fixed";
+            helper.style.opacity = "0";
+            document.body.appendChild(helper);
+            helper.select();
+            document.execCommand("copy");
+            helper.remove();
+          }
+          const original = button.textContent;
+          button.textContent = "已复制";
+          setTimeout(function () { button.textContent = original; }, 1400);
+        } catch (error) {
+          credentialStatus.textContent = "复制失败";
+          credentialStatus.classList.add("error");
+        }
+      }
+
+      fetchJSON("/api/v1/mqtt-credentials").then(function (credentials) {
+        mqttUsername.value = credentials.username || "";
+        mqttPassword.value = credentials.password || "";
+        credentialStatus.textContent = "账号与密码已显示";
+        copyUsername.disabled = !mqttUsername.value;
+        copyPassword.disabled = !mqttPassword.value;
+        togglePassword.disabled = !mqttPassword.value;
+      }).catch(function (error) {
+        mqttUsername.value = "不可用";
+        mqttPassword.value = "";
+        credentialStatus.textContent = "读取失败";
+        credentialStatus.classList.add("error");
+      });
+      copyUsername.addEventListener("click", function () { copyMQTTCredential(mqttUsername.value, copyUsername); });
+      copyPassword.addEventListener("click", function () { copyMQTTCredential(mqttPassword.value, copyPassword); });
+      togglePassword.addEventListener("click", function () {
+        const reveal = mqttPassword.type === "password";
+        mqttPassword.type = reveal ? "text" : "password";
+        togglePassword.textContent = reveal ? "隐藏" : "显示";
+      });
+
+      const writablePoints = device.points.filter(function (point) {
+        return point.writable && point.address && point.address.mqtt;
+      });
+      writablePoints.forEach(function (point) {
+        const option = document.createElement("option");
+        option.value = point.id;
+        option.textContent = point.id + " · " + point.name + " · " + point.type;
+        pointSelect.appendChild(option);
+      });
+
+      function selectedPoint() {
+        return writablePoints.find(function (point) { return point.id === pointSelect.value; });
+      }
+
+      function buildCommand() {
+        try {
+          const point = selectedPoint();
+          const value = mqttCommandValue(point, valueInput.value);
+          let command;
+          if (modeSelect.value === "batch") {
+            command = {values: {}};
+            command.values[point.id] = value;
+          } else {
+            command = {point: point.id, value: value};
+          }
+          const compactPayload = JSON.stringify(command);
+          payloadOutput.textContent = JSON.stringify(command, null, 2);
+          publishOutput.textContent =
+            "mosquitto_pub -h " + mqttInfo.host + " -p " + mqttInfo.port +
+            " -V mqttv311" + mqttInfo.authArgs + " -q 0 -t '" +
+            config.mqtt.command_topic + "' -m '" + compactPayload + "'";
+        } catch (error) {
+          payloadOutput.textContent = "无法生成：" + error.message;
+          publishOutput.textContent = "请修正命令参数后重试";
+        }
+      }
+
+      function syncPointValue() {
+        const point = selectedPoint();
+        if (!point) {
+          valueInput.value = "";
+          valueHint.textContent = "当前没有可写 MQTT 点位";
+          document.getElementById("build-mqtt").disabled = true;
+          return;
+        }
+        valueInput.value = String(point.value == null ? "" : point.value);
+        valueHint.textContent = "数据类型：" + point.type + " · 当前值：" + displayValue(point);
+        buildCommand();
+      }
+
+      document.getElementById("build-mqtt").addEventListener("click", buildCommand);
+      pointSelect.addEventListener("change", syncPointValue);
+      modeSelect.addEventListener("change", buildCommand);
+      syncPointValue();
+    }
+
+    function renderHTTPTool() {
+      toolTitle.textContent = "HTTP API 测试工作台";
+      toolDescription.textContent = "测试用例与 web_test.go 的 API 契约保持一致：选择用例后可编辑请求、生成 curl，并核对状态码与关键响应字段。";
+      toolBody.innerHTML = `
+        <div class="http-api-shell">
+          <aside class="http-case-panel">
+            <div class="http-panel-head">
+              <div><h3>API 测试用例</h3><p>只读、写入与场景接口按测试目的分组。</p></div>
+              <span id="http-runtime-auth" class="http-runtime-badge">检查登录会话…</span>
+            </div>
+            <div id="http-case-groups" class="http-case-groups"></div>
+          </aside>
+          <div class="http-console-stack">
+            <section class="http-console-panel">
+              <div class="http-panel-head">
+                <div><h3>请求编辑器</h3><p>仅允许请求当前站点的 /api 路径，写操作使用 JSON。</p></div>
+                <span id="http-selected-case" class="http-selected-case">自定义请求</span>
+              </div>
+              <div class="http-request-body">
+                <div class="http-route-row">
+                  <label class="http-field-label">Method
+                    <select id="http-method" class="control"><option>GET</option><option>POST</option><option>PATCH</option><option>PUT</option></select>
+                  </label>
+                  <label class="http-field-label">Path
+                    <input id="http-path" class="control" value="/api/v1/health" spellcheck="false">
+                  </label>
+                </div>
+                <label class="http-field-label">JSON body
+                  <textarea id="http-body" class="control" spellcheck="false" placeholder="GET 请求无需请求体"></textarea>
+                </label>
+                <div class="http-session-card"><strong>登录会话</strong><span>浏览器会自动携带当前 Cookie；HTTP API 不再要求额外 Token。复制 curl 时会同时生成登录步骤。</span></div>
+                <div class="http-expected-card">
+                  <span id="http-expected-status" class="http-expected-status">预期 HTTP 200</span>
+                  <span id="http-expected-assertion" class="http-expected-assertion">ok = true</span>
+                </div>
+                <div class="http-toolbar">
+                  <button id="send-http" class="action" type="button">发送并校验</button>
+                  <button id="run-http-read-suite" class="http-secondary" type="button">运行只读检查</button>
+                  <button id="copy-http-curl" class="http-secondary" type="button">复制 curl</button>
+                </div>
+                <div class="http-code-panel">
+                  <span class="http-code-label">等价 curl</span>
+                  <pre id="http-curl-output" class="example"></pre>
+                </div>
+              </div>
+            </section>
+            <section class="http-console-panel">
+              <div class="http-response-head">
+                <span id="http-result-badge" class="http-result-badge">等待请求</span>
+                <span id="http-response-meta" class="http-response-meta">尚未发送</span>
+              </div>
+              <div class="http-response-body"><pre id="http-output" class="example">选择测试用例后发送请求…</pre></div>
+            </section>
+            <section class="http-console-panel">
+              <div class="http-panel-head"><div><h3>请求历史</h3><p>保留当前页面最近 8 次校验结果。</p></div></div>
+              <div id="http-history" class="http-history-list"><div class="http-history-empty">暂无请求记录</div></div>
+            </section>
+          </div>
+        </div>`;
+
+      const testCases = [
+        {
+          id: "health", group: "只读接口", title: "健康检查", method: "GET", path: "/api/v1/health", body: null,
+          expected: 200, assertion: "ok = true；devices_total >= 1",
+          validate: function (data) { return Boolean(data && data.ok === true && Number(data.devices_total) >= 1); }
+        },
+        {
+          id: "state", group: "只读接口", title: "运行状态与事件", method: "GET", path: "/api/v1/state?events=10", body: null,
+          expected: 200, assertion: "devices 数组包含 heating-station",
+          validate: function (data) { return Boolean(data && Array.isArray(data.devices) && data.devices.some(function (item) { return item.id === "heating-station"; })); }
+        },
+        {
+          id: "config", group: "只读接口", title: "运行配置", method: "GET", path: "/api/v1/config", body: null,
+          expected: 200, assertion: "web、mqtt 和 public_host 配置存在",
+          validate: function (data) { return Boolean(data && data.web && data.mqtt && data.public_host); }
+        },
+        {
+          id: "device", group: "只读接口", title: "设备与全部点位", method: "GET", path: "/api/v1/devices/heating-station", body: null,
+          expected: 200, assertion: "id = heating-station；points 非空",
+          validate: function (data) { return Boolean(data && data.id === "heating-station" && Array.isArray(data.points) && data.points.length > 0); }
+        },
+        {
+          id: "scenarios", group: "只读接口", title: "场景目录", method: "GET", path: "/api/v1/scenarios", body: null,
+          expected: 200, assertion: "scenarios 包含 normal 与 network-fault",
+          validate: function (data) { return Boolean(data && Array.isArray(data.scenarios) && data.scenarios.some(function (item) { return item.id === "normal"; }) && data.scenarios.some(function (item) { return item.id === "network-fault"; })); }
+        },
+        {
+          id: "telemetry", group: "只读接口", title: "HTTP 设备遥测", method: "GET", path: "/api/v1/http-device/telemetry", body: null,
+          expected: 200, assertion: "device_id 正确；telemetry 包含 aligntime",
+          validate: function (data) { return Boolean(data && data.device_id === "heating-station" && data.telemetry && Object.prototype.hasOwnProperty.call(data.telemetry, "aligntime")); }
+        },
+        {
+          id: "device-update", group: "写入接口", title: "设备状态更新", method: "PATCH", path: "/api/v1/devices/heating-station",
+          body: {enabled: true, mode: "manual", fault: "stale"}, expected: 200,
+          assertion: "device.mode = manual；device.fault = stale",
+          validate: function (data) { return Boolean(data && data.ok === true && data.device && data.device.mode === "manual" && data.device.fault === "stale"); }
+        },
+        {
+          id: "point-write", group: "写入接口", title: "单点设定值写入", method: "POST", path: "/api/v1/devices/heating-station/points/m_026t_1",
+          body: {value: 61}, expected: 200, assertion: "point_id = m_026t_1；value = 61",
+          validate: function (data) { return Boolean(data && data.ok === true && data.point_id === "m_026t_1" && Number(data.value) === 61); }
+        },
+        {
+          id: "control-single", group: "写入接口", title: "HTTP 单点控制", method: "POST", path: "/api/v1/http-device/control",
+          body: {point: "m_001opening_p", value: 15}, expected: 200,
+          assertion: "applied.m_001opening_p = 15",
+          validate: function (data) { return Boolean(data && data.ok === true && data.applied && Number(data.applied.m_001opening_p) === 15); }
+        },
+        {
+          id: "control-batch", group: "写入接口", title: "HTTP 批量控制", method: "POST", path: "/api/v1/http-device/control",
+          body: {values: {m_026t_1: 58, m_027p_1: 180}}, expected: 200,
+          assertion: "applied 同时包含 m_026t_1 与 m_027p_1",
+          validate: function (data) { return Boolean(data && data.ok === true && data.applied && Number(data.applied.m_026t_1) === 58 && Number(data.applied.m_027p_1) === 180); }
+        },
+        {
+          id: "high-load", group: "场景测试", title: "高负载与噪声", method: "POST", path: "/api/v1/scenarios",
+          body: {name: "high-load"}, expected: 200, assertion: "scenario = high-load",
+          validate: function (data) { return Boolean(data && data.ok === true && data.scenario === "high-load"); }
+        },
+        {
+          id: "network-fault", group: "场景测试", title: "注入网络故障", method: "POST", path: "/api/v1/scenarios",
+          body: {name: "network-fault"}, expected: 200, danger: true,
+          assertion: "scenario = network-fault；随后遥测将返回 503",
+          validate: function (data) { return Boolean(data && data.ok === true && data.scenario === "network-fault"); }
+        },
+        {
+          id: "normal", group: "场景测试", title: "恢复正常运行", method: "POST", path: "/api/v1/scenarios",
+          body: {name: "normal"}, expected: 200, assertion: "scenario = normal",
+          validate: function (data) { return Boolean(data && data.ok === true && data.scenario === "normal"); }
+        }
+      ];
+
+      const caseGroups = document.getElementById("http-case-groups");
+      const method = document.getElementById("http-method");
+      const path = document.getElementById("http-path");
+      const body = document.getElementById("http-body");
+      const send = document.getElementById("send-http");
+      const runReadSuite = document.getElementById("run-http-read-suite");
+      const copyCurl = document.getElementById("copy-http-curl");
+      const curlOutput = document.getElementById("http-curl-output");
+      const output = document.getElementById("http-output");
+      const resultBadge = document.getElementById("http-result-badge");
+      const responseMeta = document.getElementById("http-response-meta");
+      const expectedStatus = document.getElementById("http-expected-status");
+      const expectedAssertion = document.getElementById("http-expected-assertion");
+      const selectedCaseLabel = document.getElementById("http-selected-case");
+      const historyRoot = document.getElementById("http-history");
+      const runtimeAuth = document.getElementById("http-runtime-auth");
+      let selectedCase = null;
+      const history = [];
+
+      runtimeAuth.textContent = "登录会话已生效";
+
+      function caseAuthLabel() {
+        return "登录后可用";
+      }
+
+      ["只读接口", "写入接口", "场景测试"].forEach(function (groupName) {
+        const cases = testCases.filter(function (testCase) { return testCase.group === groupName; });
+        const group = document.createElement("section");
+        group.className = "http-case-group";
+        const head = document.createElement("div");
+        head.className = "http-case-group-title";
+        const headName = document.createElement("span");
+        headName.textContent = groupName;
+        const headCount = document.createElement("span");
+        headCount.textContent = cases.length + " CASES";
+        head.append(headName, headCount);
+        const list = document.createElement("div");
+        list.className = "http-case-list";
+        cases.forEach(function (testCase) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "http-case method-" + testCase.method.toLowerCase() + (testCase.danger ? " danger" : "");
+          button.setAttribute("data-case-id", testCase.id);
+          button.innerHTML = `
+            <span class="http-case-top"><span class="http-method-badge">${testCase.method}</span><span class="http-case-title">${testCase.title}</span></span>
+            <span class="http-case-path">${testCase.path}</span>
+            <span class="http-case-meta"><span class="http-mini-pill">HTTP ${testCase.expected}</span><span class="http-mini-pill">${caseAuthLabel(testCase)}</span>${testCase.danger ? `<span class="http-mini-pill danger">高影响</span>` : ""}</span>`;
+          button.addEventListener("click", function () { selectTestCase(testCase); });
+          list.appendChild(button);
+        });
+        group.append(head, list);
+        caseGroups.appendChild(group);
+      });
+
+      function shellQuote(value) {
+        const quote = String.fromCharCode(39);
+        const escapedQuote = quote + "\"" + quote + "\"" + quote;
+        return quote + String(value).split(quote).join(escapedQuote) + quote;
+      }
+
+      function updateCurl() {
+        const requestPath = path.value.trim() || "/";
+        const payload = body.value.trim();
+        const loginLines = [
+          "curl -sS -c ./iot-simulator.cookies -X POST " + shellQuote(location.origin + "/login"),
+          "  --data-urlencode \"username=$IOT_SIM_WEB_USERNAME\"",
+          "  --data-urlencode \"password=$IOT_SIM_WEB_PASSWORD\""
+        ];
+        const requestLines = [
+          "curl -sS -b ./iot-simulator.cookies -X " + method.value + " " + shellQuote(location.origin + requestPath),
+          "  -H " + shellQuote("Accept: application/json")
+        ];
+        if (!["GET", "HEAD"].includes(method.value) && payload) {
+          requestLines.push("  -H " + shellQuote("Content-Type: application/json"));
+          requestLines.push("  --data-binary " + shellQuote(payload));
+        }
+        curlOutput.textContent = "# 首次调用：登录并保存 Cookie\n" + loginLines.join(" \\\n") +
+          "\n\n# 使用登录 Cookie 调用 API\n" + requestLines.join(" \\\n");
+      }
+
+      function selectTestCase(testCase) {
+        selectedCase = testCase;
+        method.value = testCase.method;
+        path.value = testCase.path;
+        body.value = testCase.body == null ? "" : JSON.stringify(testCase.body, null, 2);
+        selectedCaseLabel.textContent = testCase.title;
+        expectedStatus.textContent = "预期 HTTP " + testCase.expected;
+        expectedAssertion.textContent = testCase.assertion;
+        document.querySelectorAll(".http-case").forEach(function (button) {
+          button.classList.toggle("active", button.getAttribute("data-case-id") === testCase.id);
+        });
+        updateCurl();
+      }
+
+      function markCustomRequest() {
+        selectedCase = null;
+        selectedCaseLabel.textContent = "自定义请求";
+        expectedStatus.textContent = "预期 HTTP 2xx";
+        expectedAssertion.textContent = "自定义请求以 response.ok 为通过条件";
+        document.querySelectorAll(".http-case").forEach(function (button) { button.classList.remove("active"); });
+        updateCurl();
+      }
+
+      function setResultState(passed, label) {
+        resultBadge.className = "http-result-badge" + (passed == null ? "" : passed ? " pass" : " fail");
+        resultBadge.textContent = label;
+      }
+
+      function renderHistory() {
+        historyRoot.replaceChildren();
+        if (!history.length) {
+          const empty = document.createElement("div");
+          empty.className = "http-history-empty";
+          empty.textContent = "暂无请求记录";
+          historyRoot.appendChild(empty);
+          return;
+        }
+        history.forEach(function (item) {
+          const row = document.createElement("div");
+          row.className = "http-history-item " + (item.passed ? "pass" : "fail");
+          const methodLabel = document.createElement("span");
+          methodLabel.className = "http-method-badge";
+          methodLabel.textContent = item.method;
+          const route = document.createElement("span");
+          route.className = "http-history-route";
+          route.textContent = item.path;
+          const meta = document.createElement("span");
+          meta.className = "http-history-meta";
+          meta.textContent = "HTTP " + item.status + " · " + item.elapsed + " ms";
+          row.append(methodLabel, route, meta);
+          historyRoot.appendChild(row);
+        });
+      }
+
+      function addHistory(item) {
+        history.unshift(item);
+        if (history.length > 8) history.length = 8;
+        renderHistory();
+      }
+
+      function validateCase(testCase, response, data) {
+        if (!testCase) return response.ok;
+        if (response.status !== testCase.expected) return false;
+        try {
+          return testCase.validate ? Boolean(testCase.validate(data)) : true;
+        } catch (error) {
+          return false;
+        }
+      }
+
+      function parseRequestBody() {
+        const payload = body.value.trim();
+        if (["GET", "HEAD"].includes(method.value) || !payload) return {payload: "", value: null};
+        return {payload: payload, value: JSON.parse(payload)};
+      }
+
+      function showLocalError(message) {
+        setResultState(false, "请求未发送");
+        responseMeta.textContent = "本地校验失败";
+        output.textContent = message;
+      }
+
+      send.addEventListener("click", async function () {
+        if (selectedCase && selectedCase.danger && !window.confirm("该测试会将设备切换为 network-fault，HTTP 遥测将暂时返回 503。确认继续？")) {
+          return;
+        }
+        const rawPath = path.value.trim();
+        if (!rawPath.startsWith("/api/")) {
+          showLocalError("请求路径必须以 /api/ 开头，且只能访问当前站点。\n\n当前值：" + rawPath);
+          return;
+        }
+        let requestURL;
+        let requestBody;
+        try {
+          requestURL = new URL(rawPath, location.origin);
+          if (requestURL.origin !== location.origin) throw new Error("只允许同源请求");
+          requestBody = parseRequestBody();
+        } catch (error) {
+          showLocalError("请求参数无效\n\n" + error.message);
+          return;
+        }
+        const activeCase = selectedCase;
+        const headers = {Accept: "application/json"};
+        const options = {method: method.value, headers: headers};
+        if (requestBody.payload) {
+          headers["Content-Type"] = "application/json";
+          options.body = requestBody.payload;
+        }
+        send.disabled = true;
+        runReadSuite.disabled = true;
+        setResultState(null, "请求中…");
+        responseMeta.textContent = method.value + " " + requestURL.pathname;
+        output.textContent = "正在等待 API 响应…";
+        const started = performance.now();
+        try {
+          const response = await fetch(requestURL.pathname + requestURL.search, options);
+          if (response.status === 401) {
+            window.location.replace("/login");
+            return;
+          }
+          const text = await response.text();
+          const elapsed = Math.round(performance.now() - started);
+          let data = null;
+          let formatted = text || "（响应体为空）";
+          try {
+            data = text ? JSON.parse(text) : null;
+            if (data != null) formatted = JSON.stringify(data, null, 2);
+          } catch (ignore) {}
+          const passed = validateCase(activeCase, response, data);
+          setResultState(passed, passed ? "测试通过" : "测试未通过");
+          responseMeta.textContent = "HTTP " + response.status + " " + response.statusText + " · " + elapsed + " ms · " + new TextEncoder().encode(text).length + " bytes";
+          output.textContent = formatted;
+          if (!passed && activeCase) output.textContent += "\n\n断言未满足：" + activeCase.assertion;
+          addHistory({passed: passed, method: options.method, path: requestURL.pathname + requestURL.search, status: response.status, elapsed: elapsed});
+        } catch (error) {
+          const elapsed = Math.round(performance.now() - started);
+          setResultState(false, "请求失败");
+          responseMeta.textContent = elapsed + " ms";
+          output.textContent = "网络请求失败\n\n" + error.message;
+          addHistory({passed: false, method: options.method, path: requestURL.pathname + requestURL.search, status: "ERR", elapsed: elapsed});
+        } finally {
+          send.disabled = false;
+          runReadSuite.disabled = false;
+        }
+      });
+
+      runReadSuite.addEventListener("click", async function () {
+        const readCases = testCases.filter(function (testCase) { return testCase.group === "只读接口"; });
+        runReadSuite.disabled = true;
+        send.disabled = true;
+        setResultState(null, "检查中…");
+        responseMeta.textContent = "运行 " + readCases.length + " 项只读测试";
+        const lines = [];
+        let passedCount = 0;
+        const suiteStarted = performance.now();
+        for (const testCase of readCases) {
+          const started = performance.now();
+          try {
+            const response = await fetch(testCase.path, {headers: {Accept: "application/json"}});
+            if (response.status === 401) {
+              window.location.replace("/login");
+              return;
+            }
+            const text = await response.text();
+            let data = null;
+            try { data = text ? JSON.parse(text) : null; } catch (ignore) {}
+            const passed = validateCase(testCase, response, data);
+            const elapsed = Math.round(performance.now() - started);
+            if (passed) passedCount++;
+            lines.push((passed ? "PASS" : "FAIL") + "  " + testCase.method + " " + testCase.path + "  HTTP " + response.status + "  " + elapsed + " ms");
+            addHistory({passed: passed, method: testCase.method, path: testCase.path, status: response.status, elapsed: elapsed});
+          } catch (error) {
+            const elapsed = Math.round(performance.now() - started);
+            lines.push("FAIL  " + testCase.method + " " + testCase.path + "  " + error.message);
+            addHistory({passed: false, method: testCase.method, path: testCase.path, status: "ERR", elapsed: elapsed});
+          }
+        }
+        const allPassed = passedCount === readCases.length;
+        setResultState(allPassed, allPassed ? "只读检查通过" : "只读检查失败");
+        responseMeta.textContent = passedCount + " / " + readCases.length + " 通过 · " + Math.round(performance.now() - suiteStarted) + " ms";
+        output.textContent = "只读 API 回归结果\n\n" + lines.join("\n");
+        runReadSuite.disabled = false;
+        send.disabled = false;
+      });
+
+      copyCurl.addEventListener("click", async function () {
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(curlOutput.textContent);
+          } else {
+            const helper = document.createElement("textarea");
+            helper.value = curlOutput.textContent;
+            helper.style.position = "fixed";
+            helper.style.opacity = "0";
+            document.body.appendChild(helper);
+            helper.select();
+            document.execCommand("copy");
+            helper.remove();
+          }
+          copyCurl.textContent = "已复制";
+          setTimeout(function () { copyCurl.textContent = "复制 curl"; }, 1400);
+        } catch (error) {
+          showLocalError("复制失败\n\n" + error.message);
+        }
+      });
+
+
+      method.addEventListener("change", markCustomRequest);
+      path.addEventListener("input", markCustomRequest);
+      body.addEventListener("input", markCustomRequest);
+      selectTestCase(testCases[0]);
+    }
+
+    function configureViewFilter() {
+      let options = [];
+      if (protocolKey === "modbus") {
+        options = [["", "全部数据区"], ["input", "Input Register"], ["holding", "Holding Register"], ["coil", "Coil"]];
+      } else if (protocolKey === "s7") {
+        options = [["", "全部 S7 类型"], ["real", "REAL / DBD"], ["bit", "BOOL / DBX"]];
+      } else if (protocolKey === "opcua") {
+        options = [["", "全部数据类型"], ["float", "Float"], ["integer", "Integer"], ["boolean", "Boolean"], ["string", "String"]];
+      } else if (protocolKey === "iec61850") {
+        options = [["", "全部 MX 测量值"]];
+      } else if (protocolKey === "mqtt") {
+        options = [["", "全部 MQTT 字段"], ["telemetry", "仅遥测字段"], ["command", "支持命令字段"]];
+      } else {
+        options = [["", "全部 HTTP 映射"], ["telemetry", "Telemetry"], ["control", "Control"]];
+      }
+      viewFilter.replaceChildren();
+      options.forEach(function (item) {
+        const option = document.createElement("option");
+        option.value = item[0];
+        option.textContent = item[1];
+        viewFilter.appendChild(option);
+      });
+    }
+
+    function modbusInfo(address) {
+      let area = "Other";
+      if (address.includes("/ IR")) area = "Input Register";
+      if (address.includes("/ HR")) area = "Holding Register";
+      if (address.includes("Coil")) area = "Coil";
+      const parts = address.split(" / ");
+      const scaleMatch = address.match(/×\s*([0-9.]+)/);
+      return {
+        area: area,
+        logical: parts[0] || address,
+        offset: parts[1] ? parts[1].split(" ")[0] : "—",
+        scale: scaleMatch ? "×" + scaleMatch[1] : "1"
+      };
+    }
+
+    function s7Info(address) {
+      const parts = address.split(" / ");
+      const location = parts[0] || address;
+      const type = parts[1] || (location.includes(".DBX") ? "BOOL" : "REAL");
+      const offsetMatch = location.match(/DB(?:D|X)([0-9]+(?:\.[0-9]+)?)/);
+      return {location: location, type: type, offset: offsetMatch ? offsetMatch[1] : "—"};
+    }
+
+    function viewKind(point) {
+      const address = (point.address && point.address[definition.addressKey]) || "";
+      if (protocolKey === "modbus") {
+        const area = modbusInfo(address).area;
+        if (area === "Input Register") return "input";
+        if (area === "Holding Register") return "holding";
+        if (area === "Coil") return "coil";
+      }
+      if (protocolKey === "s7") return address.includes(".DBX") ? "bit" : "real";
+      if (protocolKey === "opcua") return point.type;
+      if (protocolKey === "iec61850") return "measurement";
+      if (protocolKey === "mqtt") return point.writable && address.includes("command.") ? "command" : "telemetry";
+      if (protocolKey === "http") return point.writable && address.includes("control.") ? "control" : "telemetry";
+      return "";
+    }
+
+    function headersForProtocol() {
+      if (protocolKey === "modbus") return ["字段", "名称 / 分类", "数据区", "逻辑地址", "偏移", "缩放", "实时值", "权限"];
+      if (protocolKey === "s7") return ["字段", "名称 / 分类", "DB 地址", "类型", "字节 / 位偏移", "实时值", "质量", "权限"];
+      if (protocolKey === "opcua") return ["字段", "名称 / 分类", "NodeId", "数据类型", "实时值", "质量", "权限"];
+      if (protocolKey === "iec61850") return ["字段", "名称 / 分类", "ObjectReference", "FC", "实时值", "质量", "权限"];
+      if (protocolKey === "mqtt") return ["字段", "名称 / 分类", "Topic 字段", "数据类型", "实时值", "权限"];
+      return ["字段", "名称 / 分类", "API 字段", "数据类型", "实时值", "权限"];
+    }
+
+    function rowValues(point) {
+      const address = point.address[definition.addressKey];
+      const name = point.name + "\n" + (point.category || "未分类");
+      const access = point.writable ? "可读写" : "只读";
+      if (protocolKey === "modbus") {
+        const info = modbusInfo(address);
+        return [point.id, name, info.area, info.logical, info.offset, info.scale, displayValue(point), access];
+      }
+      if (protocolKey === "s7") {
+        const info = s7Info(address);
+        return [point.id, name, info.location, info.type, info.offset, displayValue(point), point.quality, access];
+      }
+      if (protocolKey === "opcua") {
+        return [point.id, name, address, point.type, displayValue(point), point.quality, access];
+      }
+      if (protocolKey === "iec61850") {
+        return [point.id, name, address.replace(/\s+\[MX\]$/, ""), "MX", displayValue(point), point.quality, access];
+      }
+      return [point.id, name, address, point.type, displayValue(point), access];
+    }
+
+    function renderMapping() {
+      const query = mappingSearch.value.trim().toLowerCase();
+      const view = viewFilter.value;
+      const access = accessFilter.value;
+      const visible = protocolPoints.filter(function (point) {
+        const address = point.address[definition.addressKey] || "";
+        const matchesText = !query || [point.id, point.name, point.category, address].join(" ").toLowerCase().includes(query);
+        const matchesView = !view || viewKind(point) === view;
+        const matchesAccess = !access || (access === "write" ? point.writable : !point.writable);
+        return matchesText && matchesView && matchesAccess;
+      });
+
+      currentHeaders = headersForProtocol();
+      mappingHead.replaceChildren();
+      currentHeaders.forEach(function (label) {
+        const cell = document.createElement("th");
+        cell.textContent = label;
+        mappingHead.appendChild(cell);
+      });
+      mappingBody.replaceChildren();
+
+      if (!visible.length) {
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.className = "empty";
+        cell.colSpan = currentHeaders.length;
+        cell.textContent = "没有匹配的协议地址";
+        row.appendChild(cell);
+        mappingBody.appendChild(row);
+        return;
+      }
+
+      visible.forEach(function (point) {
+        const row = document.createElement("tr");
+        rowValues(point).forEach(function (value, index) {
+          const cell = document.createElement("td");
+          if (index === 0) {
+            const id = document.createElement("div");
+            id.className = "point-id mono";
+            id.textContent = value;
+            cell.appendChild(id);
+          } else if (index === 1) {
+            const parts = String(value).split("\n");
+            const main = document.createElement("div");
+            main.textContent = parts[0];
+            const sub = document.createElement("div");
+            sub.className = "subtle";
+            sub.textContent = parts[1] || "";
+            cell.append(main, sub);
+          } else if (index === currentHeaders.length - 1) {
+            const badge = document.createElement("span");
+            badge.className = "access" + (point.writable ? " write" : "");
+            badge.textContent = value;
+            cell.appendChild(badge);
+          } else {
+            cell.textContent = value;
+            if ([2, 3, 4, 5].includes(index)) cell.className = "mono";
+          }
+          row.appendChild(cell);
+        });
+        mappingBody.appendChild(row);
+      });
+    }
+
+    function renderProtocolTool() {
+      if (protocolKey === "modbus") renderModbusTool();
+      if (protocolKey === "s7") renderS7Tool();
+      if (protocolKey === "opcua") renderOPCUATool();
+      if (protocolKey === "iec61850") renderIEC61850Tool();
+      if (protocolKey === "mqtt") renderMQTTTool();
+      if (protocolKey === "http") renderHTTPTool();
+    }
+
+    Promise.all([
+      fetchJSON("/api/v1/config"),
+      fetchJSON("/api/v1/devices/heating-station")
+    ]).then(function (results) {
+      config = results[0];
+      device = results[1];
+      endpoint.textContent = protocolKey === "mqtt"
+        ? mqttRuntimeInfo().publicURL
+        : (device.endpoints[definition.addressKey] || "未配置");
+      copyProtocolEndpoint.disabled = endpoint.textContent === "未配置";
+      connectionGrid.replaceChildren();
+      connectionValues().forEach(function (item) { addConnection(item[0], item[1]); });
+      protocolPoints = device.points.filter(function (point) {
+        return point.address && point.address[definition.addressKey];
+      });
+      configureViewFilter();
+      renderProtocolTool();
+      renderMapping();
+    }).catch(function (error) {
+      summary.textContent = "协议页面加载失败：" + error.message;
+      endpoint.textContent = "连接配置不可用";
+      copyProtocolEndpoint.disabled = true;
+      mappingBody.innerHTML = "";
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.className = "empty";
+      cell.textContent = "地址映射加载失败：" + error.message;
+      row.appendChild(cell);
+      mappingBody.appendChild(row);
+    });
+
+    copyProtocolEndpoint.addEventListener("click", function () {
+      copyConnectionValue(endpoint.textContent, copyProtocolEndpoint);
+    });
+    mappingSearch.addEventListener("input", renderMapping);
+    viewFilter.addEventListener("change", renderMapping);
+    accessFilter.addEventListener("change", renderMapping);
+  </script>
+</body>
+</html>

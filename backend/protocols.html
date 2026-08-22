@@ -1,0 +1,905 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>协议入口总览</title>
+  <style>
+    :root {
+      --bg: #061a33;
+      --panel: rgba(8, 31, 61, .86);
+      --panel-strong: #0a2344;
+      --line: rgba(82, 151, 239, .26);
+      --line-bright: rgba(66, 183, 255, .52);
+      --text: #edf7ff;
+      --muted: #91acce;
+      --blue: #3bb9ff;
+      --cyan: #59e5ff;
+      --green: #5ee6a8;
+      --warning: #ffbd59;
+      font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { background: #041428; }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      min-height: 100vh;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 8% -10%, rgba(24, 119, 255, .38), transparent 32rem),
+        radial-gradient(circle at 92% 8%, rgba(0, 214, 255, .20), transparent 30rem),
+        linear-gradient(rgba(71, 150, 255, .055) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(71, 150, 255, .055) 1px, transparent 1px),
+        linear-gradient(160deg, #061a33 0%, #08264a 48%, #041428 100%);
+      background-size: auto, auto, 42px 42px, 42px 42px, auto;
+      background-attachment: fixed;
+    }
+
+    button, input, select { color: inherit; font: inherit; }
+
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    a:focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 2px;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      border-bottom: 1px solid rgba(62, 132, 224, .34);
+      background: rgba(4, 20, 40, .86);
+      backdrop-filter: blur(18px);
+    }
+
+    .topbar-inner {
+      display: flex;
+      min-height: 70px;
+      width: min(1480px, calc(100% - 40px));
+      margin: 0 auto;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .brand {
+      display: flex;
+      min-width: 0;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      display: grid;
+      width: 38px;
+      height: 38px;
+      place-items: center;
+      border: 1px solid rgba(59, 185, 255, .55);
+      border-radius: 11px;
+      color: var(--cyan);
+      background: rgba(59, 185, 255, .10);
+      box-shadow: inset 0 0 22px rgba(59, 185, 255, .08), 0 0 24px rgba(24, 119, 255, .08);
+      font-size: 16px;
+      font-weight: 900;
+    }
+
+    .brand strong { display: block; font-size: 16px; }
+    .brand small {
+      display: block;
+      margin-top: 3px;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+
+    .back-link {
+      display: inline-flex;
+      min-height: 36px;
+      padding: 0 14px;
+      align-items: center;
+      gap: 7px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      color: #cae5ff;
+      background: rgba(8, 31, 61, .82);
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 750;
+    }
+
+    .back-link:hover { border-color: var(--line-bright); color: var(--cyan); }
+    .logout-form { margin: 0; }
+    .logout-form .back-link { cursor: pointer; }
+
+    main {
+      width: min(1480px, calc(100% - 40px));
+      margin: 0 auto;
+      padding: 34px 0 56px;
+    }
+
+    .hero {
+      position: relative;
+      overflow: hidden;
+      padding: 34px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background:
+        linear-gradient(120deg, rgba(8, 40, 80, .95), rgba(7, 29, 57, .86)),
+        var(--panel);
+      box-shadow: 0 24px 70px rgba(0, 8, 24, .30);
+    }
+
+    .hero::after {
+      position: absolute;
+      right: -70px;
+      top: -110px;
+      width: 360px;
+      height: 360px;
+      border: 1px solid rgba(89, 229, 255, .16);
+      border-radius: 50%;
+      box-shadow:
+        0 0 0 42px rgba(59, 185, 255, .035),
+        0 0 0 84px rgba(59, 185, 255, .025);
+      content: "";
+      pointer-events: none;
+    }
+
+    .eyebrow {
+      position: relative;
+      z-index: 1;
+      margin: 0 0 10px;
+      color: var(--cyan);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .18em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      position: relative;
+      z-index: 1;
+      margin: 0;
+      max-width: 760px;
+      font-size: clamp(28px, 4vw, 46px);
+      line-height: 1.12;
+      letter-spacing: -.025em;
+    }
+
+    .hero-copy {
+      position: relative;
+      z-index: 1;
+      max-width: 820px;
+      margin: 14px 0 0;
+      color: #a9c2df;
+      font-size: 14px;
+      line-height: 1.75;
+    }
+
+    .hero-meta {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 22px;
+    }
+
+    .chip {
+      display: inline-flex;
+      min-height: 28px;
+      padding: 0 10px;
+      align-items: center;
+      border: 1px solid rgba(59, 185, 255, .28);
+      border-radius: 999px;
+      color: #b9dcff;
+      background: rgba(59, 185, 255, .08);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .endpoint-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+      margin: 18px 0;
+    }
+
+    .endpoint-card {
+      display: block;
+      color: inherit;
+      text-decoration: none;
+      transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+      min-width: 0;
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--panel);
+      box-shadow: 0 14px 34px rgba(0, 8, 24, .18);
+    }
+
+    .endpoint-card:hover {
+      border-color: rgba(59, 185, 255, .5);
+      transform: translateY(-3px);
+      box-shadow: 0 18px 42px rgba(0, 8, 24, .3);
+    }
+
+    .endpoint-card:focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 3px;
+    }
+
+    .card-action {
+      display: inline-flex;
+      margin-top: 16px;
+      color: var(--cyan);
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .protocol-name {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 13px;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .protocol-status {
+      display: inline-flex;
+      min-height: 26px;
+      padding: 0 9px;
+      flex: 0 0 auto;
+      align-items: center;
+      gap: 7px;
+      border: 1px solid rgba(145, 172, 206, .22);
+      border-radius: 999px;
+      color: #9fb7cf;
+      background: rgba(145, 172, 206, .06);
+      font-size: 10px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .protocol-status::before {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      content: "";
+    }
+
+    .protocol-status.ready {
+      border-color: rgba(94, 230, 168, .28);
+      color: var(--green);
+      background: rgba(94, 230, 168, .07);
+    }
+
+    .protocol-status.error {
+      border-color: rgba(255, 123, 137, .3);
+      color: #ff8f9d;
+      background: rgba(255, 123, 137, .07);
+    }
+
+    .endpoint {
+      display: block;
+      overflow: hidden;
+      min-height: 42px;
+      color: var(--cyan);
+      font: 700 11px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+      overflow-wrap: anywhere;
+    }
+
+    .protocol-note {
+      margin: 10px 0 0;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.6;
+    }
+
+    .mapping {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--panel);
+      box-shadow: 0 18px 44px rgba(0, 8, 24, .20);
+    }
+
+    .mapping-head {
+      display: flex;
+      padding: 20px;
+      align-items: end;
+      justify-content: space-between;
+      gap: 18px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .mapping-title h2 { margin: 0; font-size: 17px; }
+    .mapping-title p {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    .filters {
+      display: flex;
+      width: min(620px, 100%);
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    .control {
+      min-height: 38px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      color: #d8ebff;
+      background: rgba(4, 20, 40, .72);
+    }
+
+    input.control {
+      width: min(360px, 100%);
+      padding: 0 12px;
+    }
+
+    select.control { min-width: 150px; padding: 0 30px 0 11px; }
+    .control::placeholder { color: #708dad; }
+
+    .table-wrap { overflow: auto; }
+
+    table {
+      width: 100%;
+      min-width: 1160px;
+      border-collapse: collapse;
+    }
+
+    th, td {
+      padding: 13px 14px;
+      border-bottom: 1px solid rgba(82, 151, 239, .14);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      position: sticky;
+      top: 70px;
+      z-index: 2;
+      color: #8fb2d8;
+      background: #092142;
+      font-size: 10px;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    td { color: #c9dcef; font-size: 11px; line-height: 1.55; }
+    tbody tr:hover { background: rgba(59, 185, 255, .045); }
+
+    .point-id,
+    .address {
+      color: #b9dcff;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      overflow-wrap: anywhere;
+    }
+
+    .point-id { color: var(--cyan); font-weight: 800; }
+    .point-name { color: var(--text); font-weight: 700; }
+    .point-category { margin-top: 3px; color: var(--muted); font-size: 10px; }
+    .address + .address { margin-top: 4px; }
+
+    .access {
+      display: inline-flex;
+      min-height: 23px;
+      padding: 0 8px;
+      align-items: center;
+      border: 1px solid rgba(145, 172, 206, .22);
+      border-radius: 999px;
+      color: #9ab2cd;
+      background: rgba(145, 172, 206, .06);
+      font-size: 9px;
+      font-weight: 800;
+    }
+
+    .access.write {
+      border-color: rgba(94, 230, 168, .28);
+      color: var(--green);
+      background: rgba(94, 230, 168, .07);
+    }
+
+    .empty {
+      padding: 42px !important;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    @media (max-width: 1200px) {
+      .endpoint-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 760px) {
+      .topbar-inner,
+      main { width: min(100% - 24px, 1480px); }
+      .topbar-inner { min-height: 62px; }
+      main { padding-top: 20px; }
+      .hero { padding: 25px 20px; }
+      .endpoint-grid { grid-template-columns: 1fr; }
+      .mapping-head { align-items: stretch; flex-direction: column; }
+      .filters { width: 100%; justify-content: stretch; }
+      input.control { width: 100%; }
+      select.control { min-width: 125px; }
+      th { top: 62px; }
+      .brand small { display: none; }
+    }
+    .page-nav {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .back-link.active {
+      border-color: rgba(59, 185, 255, .62);
+      color: #e9f7ff;
+      background: rgba(28, 112, 204, .24);
+    }
+
+    .protocol-panel {
+      margin-top: 18px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--panel);
+      box-shadow: 0 18px 44px rgba(0, 8, 24, .20);
+    }
+
+    .protocol-panel-head {
+      display: flex;
+      padding: 20px;
+      align-items: end;
+      justify-content: space-between;
+      gap: 18px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .protocol-panel-head h2 {
+      margin: 0;
+      font-size: 17px;
+    }
+
+    .protocol-panel-head p {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    .panel-state {
+      color: var(--cyan);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .config-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+      padding: 16px;
+    }
+
+    .config-card {
+      min-width: 0;
+      padding: 15px;
+      border: 1px solid rgba(82, 151, 239, .18);
+      border-radius: 11px;
+      background: rgba(4, 20, 40, .48);
+    }
+
+    .config-card h3 {
+      margin: 0 0 12px;
+      color: #e9f7ff;
+      font-size: 12px;
+    }
+
+    .config-line + .config-line {
+      margin-top: 9px;
+    }
+
+    .config-key {
+      display: block;
+      margin-bottom: 3px;
+      color: var(--muted);
+      font-size: 9px;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .config-value {
+      display: block;
+      color: #b9dcff;
+      font: 700 10px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+      overflow-wrap: anywhere;
+    }
+
+    .console-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 310px;
+      gap: 16px;
+      padding: 16px;
+    }
+
+    .console-main,
+    .credential-card {
+      min-width: 0;
+      padding: 16px;
+      border: 1px solid rgba(82, 151, 239, .18);
+      border-radius: 12px;
+      background: rgba(4, 20, 40, .48);
+    }
+
+    .console-row {
+      display: grid;
+      grid-template-columns: 120px minmax(0, 1fr);
+      gap: 10px;
+    }
+
+    .console-body {
+      width: 100%;
+      min-height: 112px;
+      margin-top: 10px;
+      padding: 12px;
+      resize: vertical;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      color: #d8ebff;
+      background: rgba(2, 13, 28, .72);
+      font: 11px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 10px;
+    }
+
+    .preset {
+      min-height: 28px;
+      padding: 0 9px;
+      border: 1px solid rgba(82, 151, 239, .22);
+      border-radius: 7px;
+      color: #a8c9e9;
+      background: rgba(59, 185, 255, .055);
+      font-size: 10px;
+      cursor: pointer;
+    }
+
+    .preset:hover {
+      border-color: var(--line-bright);
+      color: var(--cyan);
+    }
+
+    .console-action {
+      min-height: 38px;
+      margin-top: 12px;
+      padding: 0 16px;
+      border: 1px solid rgba(89, 229, 255, .38);
+      border-radius: 9px;
+      color: #031425;
+      background: linear-gradient(135deg, #59e5ff, #3bb9ff);
+      font-size: 11px;
+      font-weight: 850;
+      cursor: pointer;
+    }
+
+    .console-action:disabled {
+      cursor: wait;
+      opacity: .6;
+    }
+
+    .credential-card h3 {
+      margin: 0;
+      font-size: 13px;
+    }
+
+    .credential-card p {
+      margin: 8px 0 14px;
+      color: var(--muted);
+      font-size: 10px;
+      line-height: 1.65;
+    }
+
+    .credential-card .control {
+      width: 100%;
+      padding: 0 11px;
+    }
+
+    .credential-state {
+      display: block;
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 10px;
+    }
+
+    .response {
+      max-height: 420px;
+      margin: 0 16px 16px;
+      padding: 15px;
+      overflow: auto;
+      border: 1px solid rgba(82, 151, 239, .18);
+      border-radius: 10px;
+      color: #b9dcff;
+      background: rgba(1, 10, 22, .78);
+      font: 10px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    @media (max-width: 1180px) {
+      .config-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 820px) {
+      .console-layout { grid-template-columns: 1fr; }
+      .config-grid { grid-template-columns: 1fr 1fr; }
+    }
+
+    @media (max-width: 560px) {
+      .topbar-inner { padding: 10px 0; flex-wrap: wrap; gap: 9px; }
+      .brand { width: 100%; }
+      .brand-mark { display: none; }
+      .brand small { display: none; }
+      .page-nav { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+      .page-nav .back-link { width: 100%; padding: 0 8px; justify-content: center; }
+      .logout-form { min-width: 0; }
+      .console-row { grid-template-columns: 1fr; }
+      .config-grid { grid-template-columns: 1fr; }
+    }
+    .protocol-events-wrap {
+      max-height: 360px;
+      overflow: auto;
+      padding: 0 12px 12px;
+    }
+
+    .protocol-events-table {
+      min-width: 760px;
+    }
+
+    .protocol-event-time {
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .protocol-event-source {
+      color: var(--cyan);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+
+    .event-level {
+      display: inline-flex;
+      min-width: 44px;
+      min-height: 22px;
+      padding: 0 7px;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid rgba(89, 229, 255, .22);
+      border-radius: 999px;
+      color: var(--cyan);
+      background: rgba(89, 229, 255, .06);
+      font-size: 9px;
+      font-weight: 800;
+    }
+
+    .event-level.warn {
+      border-color: rgba(255, 189, 89, .26);
+      color: var(--warning);
+      background: rgba(255, 189, 89, .06);
+    }
+
+    .event-level.error {
+      border-color: rgba(255, 107, 122, .26);
+      color: #ff8390;
+      background: rgba(255, 107, 122, .06);
+    }
+
+    body {
+      font-size: 15px;
+      line-height: 1.6;
+    }
+
+    .topbar-inner {
+      width: min(1320px, calc(100% - 48px));
+      min-height: 76px;
+    }
+
+    .brand-mark { width: 42px; height: 42px; font-size: 18px; }
+    .brand strong { font-size: 19px; }
+    .brand small { font-size: 12px; }
+    .back-link { min-height: 42px; padding: 0 17px; font-size: 14px; }
+
+    main {
+      width: min(1320px, calc(100% - 48px));
+      padding: 40px 0 72px;
+    }
+
+    .hero { padding: 42px 44px; }
+    .eyebrow { margin-bottom: 12px; font-size: 13px; }
+    h1 { font-size: clamp(36px, 4vw, 54px); }
+    .hero-copy { max-width: 900px; margin-top: 17px; font-size: 16px; line-height: 1.8; }
+    .hero-meta { gap: 10px; margin-top: 26px; }
+    .chip { min-height: 34px; padding: 0 13px; font-size: 13px; }
+
+    .endpoint-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+      margin: 24px 0 0;
+    }
+
+    .endpoint-card {
+      display: flex;
+      min-height: 238px;
+      padding: 24px;
+      flex-direction: column;
+      border-radius: 16px;
+    }
+
+    .protocol-name { margin-bottom: 16px; font-size: 17px; }
+    .protocol-status { min-height: 28px; padding: 0 10px; font-size: 11px; }
+    .endpoint { min-height: 52px; font-size: 13px; line-height: 1.65; }
+    .protocol-note { margin-top: 14px; font-size: 14px; line-height: 1.7; }
+    .card-action { margin-top: auto; padding-top: 20px; font-size: 13px; }
+
+    @media (max-width: 1100px) {
+      .endpoint-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 760px) {
+      .topbar-inner,
+      main { width: calc(100% - 24px); }
+      .topbar-inner { min-height: 66px; }
+      main { padding: 22px 0 46px; }
+      .brand strong { font-size: 17px; }
+      .back-link { min-height: 38px; padding: 0 11px; font-size: 13px; }
+      .hero { padding: 28px 24px; }
+      h1 { font-size: clamp(32px, 10vw, 42px); }
+      .hero-copy { font-size: 15px; }
+      .endpoint-grid { grid-template-columns: 1fr; gap: 14px; }
+      .endpoint-card { min-height: 0; padding: 22px; }
+    }
+    @media (min-width: 1101px) {
+      .endpoint-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+      .endpoint-card { grid-column: span 2; }
+    }
+
+    @media (min-width: 761px) and (max-width: 1100px) {
+      .endpoint-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .endpoint-card { grid-column: auto; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        scroll-behavior: auto !important;
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark">IO</div>
+        <div>
+          <strong>协议管理台</strong>
+          <small>SIMLAB · PROTOCOL INTEGRATION</small>
+        </div>
+      </div>
+      <nav class="page-nav" aria-label="页面导航">
+        <a class="back-link" href="/">设备管理</a>
+        <a class="back-link active" href="/protocols" aria-current="page">协议管理</a>
+        <form class="logout-form" method="post" action="/logout"><button class="back-link" type="submit">退出登录</button></form>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <p class="eyebrow">Heating Station · Multi-Protocol Gateway</p>
+      <h1>协议入口总览</h1>
+      <p class="hero-copy">选择协议即可进入独立工作台：先复制当前连接参数，再核对地址映射，最后使用专属工具完成读写联调。</p>
+      <div class="hero-meta">
+        <span class="chip">6 个独立工作台</span>
+        <span class="chip">设备 heating-station</span>
+        <span class="chip">Modbus unit_id=1</span>
+        <span class="chip">S7 rack=0 · slot=1 · DB1</span>
+        <span class="chip">OPC UA namespace=2</span>
+        <span class="chip">IEC 61850 MMS · MX</span>
+      </div>
+    </section>
+
+    <section class="endpoint-grid" aria-label="协议工作台入口">
+      <a class="endpoint-card" href="/protocols/modbus" aria-label="进入 Modbus TCP 工作台">
+        <div class="protocol-name"><span>Modbus TCP</span><span id="status-modbus" class="protocol-status" aria-label="配置状态">读取中</span></div>
+        <code id="endpoint-modbus" class="endpoint">加载中…</code>
+        <p class="protocol-note">按数据区浏览 Coil、Input Register 与 Holding Register，支持偏移、比例及功能码校验。</p>
+        <span class="card-action">进入数据区与功能码工具 →</span>
+      </a>
+      <a class="endpoint-card" href="/protocols/s7" aria-label="进入 Siemens S7 工作台">
+        <div class="protocol-name"><span>Siemens S7</span><span id="status-s7" class="protocol-status" aria-label="配置状态">读取中</span></div>
+        <code id="endpoint-s7" class="endpoint">加载中…</code>
+        <p class="protocol-note">面向 S7comm 的 DB1 布局，按 REAL、BOOL 和 DBD、DBX 偏移浏览点位。</p>
+        <span class="card-action">进入 DB1 内存布局工具 →</span>
+      </a>
+      <a class="endpoint-card" href="/protocols/opcua" aria-label="进入 OPC UA 工作台">
+        <div class="protocol-name"><span>OPC UA</span><span id="status-opcua" class="protocol-status" aria-label="配置状态">读取中</span></div>
+        <code id="endpoint-opcua" class="endpoint">加载中…</code>
+        <p class="protocol-note">浏览 namespace 2 节点、数据类型、质量状态与读写权限。</p>
+        <span class="card-action">进入节点浏览工具 →</span>
+      </a>
+      <a class="endpoint-card" href="/protocols/iec61850" aria-label="进入 IEC 61850 工作台">
+        <div class="protocol-name"><span>IEC 61850</span><span id="status-iec61850" class="protocol-status" aria-label="配置状态">读取中</span></div>
+        <code id="endpoint-iec61850" class="endpoint">加载中…</code>
+        <p class="protocol-note">通过 MMS over TCP 浏览 IED、逻辑设备、GGIO1 测量对象及 MX 功能约束。</p>
+        <span class="card-action">进入 IED 数据模型工具 →</span>
+      </a>
+      <a class="endpoint-card" href="/protocols/mqtt" aria-label="进入 MQTT 工作台">
+        <div class="protocol-name"><span>MQTT</span><span id="status-mqtt" class="protocol-status" aria-label="配置状态">读取中</span></div>
+        <code id="endpoint-mqtt" class="endpoint">加载中…</code>
+        <p class="protocol-note">查看 telemetry 与 command 主题，构建单点或批量 JSON 控制命令。</p>
+        <span class="card-action">进入主题与命令工具 →</span>
+      </a>
+      <a class="endpoint-card" href="/protocols/http" aria-label="进入 HTTP / REST 工作台">
+        <div class="protocol-name"><span>HTTP / REST</span><span id="status-http" class="protocol-status" aria-label="配置状态">读取中</span></div>
+        <code id="endpoint-http" class="endpoint">加载中…</code>
+        <p class="protocol-note">浏览 REST 资源、登录会话和请求预设，并直接发起在线调试。</p>
+        <span class="card-action">进入在线调试工具 →</span>
+      </a>
+    </section>
+
+  </main>
+
+  <script>
+    const endpointKeys = ["modbus", "s7", "opcua", "iec61850", "mqtt", "http"];
+
+    function setEndpoint(key, value, failed) {
+      const element = document.getElementById("endpoint-" + key);
+      const status = document.getElementById("status-" + key);
+      if (element) element.textContent = value || "未配置";
+      if (status) {
+        status.textContent = failed ? "读取失败" : (value ? "已配置" : "未配置");
+        status.className = "protocol-status " + (failed ? "error" : (value ? "ready" : ""));
+      }
+    }
+
+    fetch("/api/v1/devices/heating-station", {
+      headers: { "Accept": "application/json" }
+    })
+      .then(function (response) {
+        if (response.status === 401) {
+          window.location.replace("/login");
+          throw new Error("登录会话已失效");
+        }
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return response.json();
+      })
+      .then(function (device) {
+        const endpoints = device.endpoints || {};
+        endpointKeys.forEach(function (key) {
+          setEndpoint(key, endpoints[key]);
+        });
+      })
+      .catch(function (error) {
+        endpointKeys.forEach(function (key) {
+          setEndpoint(key, "读取失败：" + error.message, true);
+        });
+      });
+  </script>
+</body>
+</html>
