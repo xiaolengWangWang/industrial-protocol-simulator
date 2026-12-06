@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -87,7 +88,13 @@ func (service *mqttDeviceService) connect(ctx context.Context) (net.Conn, error)
 		return nil, err
 	}
 	dialer := &net.Dialer{Timeout: 5 * time.Second}
-	conn, err := dialer.DialContext(ctx, "tcp", broker.Host)
+	var conn net.Conn
+	if broker.Scheme == "mqtts" || broker.Scheme == "tls" {
+		tlsDialer := &tls.Dialer{NetDialer: dialer, Config: &tls.Config{MinVersion: tls.VersionTLS12, ServerName: broker.Hostname()}}
+		conn, err = tlsDialer.DialContext(ctx, "tcp", broker.Host)
+	} else {
+		conn, err = dialer.DialContext(ctx, "tcp", broker.Host)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("connect broker: %w", err)
 	}

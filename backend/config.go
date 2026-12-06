@@ -191,8 +191,8 @@ func (cfg Config) validate() error {
 		return errors.New("iec61850.ied_name 和 logical_device 必须以字母开头，且只能包含字母、数字或下划线")
 	}
 	broker, err := url.Parse(cfg.MQTT.Broker)
-	if err != nil || broker.Host == "" || (broker.Scheme != "tcp" && broker.Scheme != "mqtt") {
-		return errors.New("mqtt.broker 必须是 tcp:// 或 mqtt:// 地址")
+	if err != nil || broker.Host == "" || (broker.Scheme != "tcp" && broker.Scheme != "mqtt" && broker.Scheme != "mqtts" && broker.Scheme != "tls") {
+		return errors.New("mqtt.broker 必须是 tcp://、mqtt://、mqtts:// 或 tls:// 地址")
 	}
 	if broker.User != nil {
 		return errors.New("mqtt.broker 不能包含账号或密码，请使用环境变量配置凭据")
