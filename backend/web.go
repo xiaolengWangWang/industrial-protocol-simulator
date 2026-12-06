@@ -2,11 +2,10 @@ package main
 
 import (
 	"context"
-	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	_ "embed"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -48,6 +47,8 @@ type webService struct {
 type webAPI struct {
 	cfg   Config
 	store *Store
+	sessionMu sync.Mutex
+	sessions map[string]time.Time
 }
 
 type deviceUpdateRequest struct {
@@ -353,17 +354,24 @@ func secureStringEqual(provided, expected string) bool {
 	return subtle.ConstantTimeCompare(providedHash[:], expectedHash[:]) == 1
 }
 
-func (api *webAPI) sessionSignature(expires string) []byte {
-	username, _, secret := api.loginCredentials()
-	mac := hmac.New(sha256.New, []byte(secret))
-	_, _ = mac.Write([]byte(username + "\n" + expires))
-	return mac.Sum(nil)
-}
-
 func (api *webAPI) newSessionToken(expires time.Time) string {
-	expiresValue := strconv.FormatInt(expires.Unix(), 10)
-	signature := base64.RawURLEncoding.EncodeToString(api.sessionSignature(expiresValue))
-	return expiresValue + "." + signature
+	token := rand.Text()
+	api.sessionMu.Lock()
+	defer api.sessionMu.Unlock()
+	if api.sessions == nil {
+		api.sessions = make(map[string]time.Time)
+	}
+	now := time.Now()
+	for key, exp := range api.sessions {
+		if !exp.After(now) {
+			delete(api.sessions, key)
+		}
+	}
+	if len(api.sessions) >= 1024 {
+		return ""
+	}
+	api.sessions[token] = expires
+	return token
 }
 
 func (api *webAPI) hasValidSession(request *http.Request) bool {
@@ -371,31 +379,25 @@ func (api *webAPI) hasValidSession(request *http.Request) bool {
 	if err != nil || cookie.Value == "" {
 		return false
 	}
-	parts := strings.Split(cookie.Value, ".")
-	if len(parts) != 2 {
+	api.sessionMu.Lock()
+	defer api.sessionMu.Unlock()
+	exp, ok := api.sessions[cookie.Value]
+	if !ok || !exp.After(time.Now()) {
+		delete(api.sessions, cookie.Value)
 		return false
 	}
-	expiresUnix, err := strconv.ParseInt(parts[0], 10, 64)
-	if err != nil {
-		return false
-	}
-	expires := time.Unix(expiresUnix, 0)
-	now := time.Now()
-	if !expires.After(now) || expires.After(now.Add(webSessionTTL+time.Minute)) {
-		return false
-	}
-	provided, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil {
-		return false
-	}
-	return hmac.Equal(provided, api.sessionSignature(parts[0]))
+	return true
 }
 
 func (api *webAPI) setSessionCookie(writer http.ResponseWriter, request *http.Request) {
 	expires := time.Now().Add(webSessionTTL)
+	token := api.newSessionToken(expires)
+	if token == "" {
+		return
+	}
 	http.SetCookie(writer, &http.Cookie{
 		Name:     webSessionCookieName,
-		Value:    api.newSessionToken(expires),
+		Value:    token,
 		Path:     "/",
 		Expires:  expires,
 		MaxAge:   int(webSessionTTL.Seconds()),
@@ -463,6 +465,11 @@ func (api *webAPI) handleLogout(writer http.ResponseWriter, request *http.Reques
 	if request.Method != http.MethodPost {
 		methodNotAllowed(writer, http.MethodPost)
 		return
+	}
+	if cookie, err := request.Cookie(webSessionCookieName); err == nil {
+		api.sessionMu.Lock()
+		delete(api.sessions, cookie.Value)
+		api.sessionMu.Unlock()
 	}
 	clearSessionCookie(writer, request)
 	http.Redirect(writer, request, "/login", http.StatusSeeOther)
