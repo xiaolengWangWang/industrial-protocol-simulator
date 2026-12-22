@@ -78,6 +78,14 @@ macOS 包还需要 macOS 13+、Xcode Command Line Tools 和 Swift 6：
 
 服务默认只监听 `127.0.0.1`。未设置 Web 凭据时，程序会为当前进程生成临时密码和会话密钥；MQTT 账号与密码只通过环境变量传入，不写入 Broker URL。
 
-## 许可证
+## 开源协议与署名说明
 
-项目使用 [MIT](LICENSE) 许可证，第三方组件声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+本项目采用 [MIT License](LICENSE) 开源，版权归 **xiaolengWangWang** 所有。
+
+你可以自由使用、修改或分发本项目，但请务必：
+
+1. 保留 `LICENSE` 文件及原版权声明（`Copyright (c) 2026 xiaolengWangWang`）；
+2. 在衍生项目、二次开发或改名发布时，请在 README 或软件“关于”页面注明原项目出处：
+   `基于 [industrial-protocol-simulator](https://github.com/xiaolengWangWang/industrial-protocol-simulator) 修改`
+
+第三方组件声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
